@@ -808,6 +808,8 @@ struct IndexBatch: Identifiable, Equatable {
         for item in store.items where item.kind == .mine {
             let itemPath = item.fileURL.standardizedFileURL.path
             guard (itemPath as NSString).deletingLastPathComponent == folderPath, !present.contains(itemPath) else { continue }
+            // iCloud evicted it to save space (scans skip the hidden placeholder): still yours, downloaded on copy.
+            if LibraryIndexer.iCloudPlaceholder(for: item.fileURL) != nil { continue }
             vanished.insert(item.id)
         }
         guard !vanished.isEmpty else { return }

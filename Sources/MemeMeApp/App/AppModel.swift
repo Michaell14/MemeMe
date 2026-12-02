@@ -930,6 +930,11 @@ private struct DescribedPhrase {
         // The panel opens on search: the camera waits for ⌘F.
         enterCameraMode()
         showRecentResults()
+        // Recent also fills with your newest, never sent or starred: forget any of those whose file is gone too (the
+        // grid refills without it), a few rounds at most.
+        for _ in 0..<3 {
+            guard indexer.forgetMissing(Set(results.map { $0.item.id })) > 0 else { break }
+        }
         refreshFooter()
         refreshHint()
         emojiMaker.prewarm()

@@ -55,8 +55,16 @@ final class AppModelTests: XCTestCase {
 
     /// `poseNamer`: nil = a stand-in without a model (`StubPoseNamer`).
     @MainActor
+    /// `writesFiles`: gives each item without a file a stand-in one (where its folder exists), as the panel forgets
+    /// items whose file is gone.
     private func makeModel(in sandbox: TestSandbox, items: [LibraryItem], people: [Person] = [],
-                           poseNamer: (any PoseNaming)? = nil) throws -> AppModel {
+                           poseNamer: (any PoseNaming)? = nil, writesFiles: Bool = true) throws -> AppModel {
+        if writesFiles {
+            for item in items where !FileManager.default.fileExists(atPath: item.fileURL.path) {
+                guard FileManager.default.fileExists(atPath: item.fileURL.deletingLastPathComponent().path) else { continue }
+                try Data([0x89, 0x50, 0x4E, 0x47]).write(to: item.fileURL)
+            }
+        }
         let store = try LibraryStore(rootURL: sandbox.url.appendingPathComponent("Library", isDirectory: true))
         var settings = store.settings
         settings.webDiscoverEnabled = false
@@ -492,10 +500,17 @@ final class AppModelTests: XCTestCase {
             contentHash: "hash-evicted"
         )
         try Data().write(to: sandbox.file(".Screenshot evicted.png.icloud"))
-        let model = try makeModel(in: sandbox, items: [items.march, items.unrelated, offDisk, evicted])
+        let model = try makeModel(in: sandbox, items: [items.march, items.unrelated, offDisk, evicted],
+                                  writesFiles: false)
 
-        let forgotten = model.indexer.forgetMissing([items.march.id, items.unrelated.id, offDisk.id, evicted.id])
-        XCTAssertEqual(forgotten, 1)
+        // Opening the panel: Recent fills with the newest, none of them sent or starred.
+        model.panelWillShow(previousApp: nil)
+        defer {
+            model.panelDidHide()
+            model.saveNow()
+        }
+        XCTAssertFalse(model.results.contains { $0.item.id == items.unrelated.id }, "no blank tile in Recent")
+        XCTAssertTrue(model.results.contains { $0.item.id == items.march.id })
         XCTAssertNil(model.store.item(id: items.unrelated.id), "a moved or deleted file is forgotten")
         XCTAssertNotNil(model.store.item(id: items.march.id), "one that is there stays")
         XCTAssertNotNil(model.store.item(id: offDisk.id), "one on a disk that isn't connected stays")
