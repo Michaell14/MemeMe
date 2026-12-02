@@ -285,10 +285,10 @@ struct PickerGrid: View {
                             model.perform(.openInBrowser)
                         }
                     }
-                    if model.canDeleteSticker(pick) {
+                    if model.canDelete(pick) {
                         Divider()
-                        Button("Delete Sticker…", role: .destructive) {
-                            model.deleteSticker(pick)
+                        Button("Delete \(pick.copyNoun)…", role: .destructive) {
+                            model.delete(pick)
                         }
                     }
                 }

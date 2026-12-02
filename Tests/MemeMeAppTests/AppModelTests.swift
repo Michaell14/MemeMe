@@ -425,11 +425,11 @@ final class AppModelTests: XCTestCase {
             model.panelDidHide()
             model.saveNow()
         }
-        XCTAssertFalse(model.canDeleteSticker(.meme(items.march)), "only stickers are deleted from the panel")
+        XCTAssertFalse(model.canDeleteSticker(.meme(items.march)), "a picture is not a sticker")
         model.selectSource(.myStickers)
         XCTAssertEqual(model.focusedPick, .meme(sticker))
         XCTAssertTrue(model.canDeleteSticker(.meme(sticker)))
-        XCTAssertEqual(model.actions.last, [.deleteSticker], "⌘K offers Delete Sticker last")
+        XCTAssertEqual(model.actions.last, [.delete], "⌘K offers Delete Sticker last")
         model.toggleSaved(.meme(sticker))
         XCTAssertTrue(model.isSaved(.meme(sticker)))
 
@@ -438,6 +438,36 @@ final class AppModelTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: fileURL.path), "and its file")
         XCTAssertFalse(model.savedIDs.contains(sticker.id), "and it leaves Favorites")
         XCTAssertFalse(model.canDeleteSticker(.meme(sticker)))
+    }
+
+    @MainActor
+    func testAPictureOfYoursCanBeDeletedToTheTrash() throws {
+        let sandbox = try TestSandbox()
+        defer { sandbox.remove() }
+        let items = fixtures(in: sandbox)
+        try Data([0x89, 0x50, 0x4E, 0x47]).write(to: items.march.fileURL)
+        let model = try makeModel(in: sandbox, items: [items.march, items.unrelated])
+
+        model.panelWillShow(previousApp: nil)
+        defer {
+            model.panelDidHide()
+            model.saveNow()
+        }
+        XCTAssertTrue(model.canDeleteImage(.meme(items.march)))
+        XCTAssertTrue(model.canDelete(.meme(items.march)))
+        var packed = items.march
+        packed.kind = .pack
+        XCTAssertFalse(model.canDeleteImage(.meme(packed)), "only your own")
+        model.selectSource(.onMyMac)
+        XCTAssertNotNil(model.focusedPick)
+        XCTAssertEqual(model.actions.last, [.delete], "⌘K offers Delete Image last")
+        model.toggleSaved(.meme(items.march))
+
+        try model.removeImage(id: items.march.id)
+        XCTAssertFalse(model.results.contains { $0.item.id == items.march.id }, "its tile goes")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: items.march.fileURL.path), "its file goes to the Trash")
+        XCTAssertFalse(model.savedIDs.contains(items.march.id), "and it leaves Favorites")
+        XCTAssertFalse(model.canDelete(.meme(items.march)))
     }
 
     /// My Stickers with groups: chips (All, each group, Ungrouped), a row per group then Ungrouped, each from its own
