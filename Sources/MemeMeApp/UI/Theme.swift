@@ -41,6 +41,13 @@ enum Theme {
     static let text2: Color = rgb(0x8E8E93)
     /// This one, or done (the focus ring, the ↩ chip, the Copied check). Nothing else.
     static let signal: Color = rgb(0xFF9A5C)
+    /// What a result is, on its badge under the tile: sticker, GIF, classic meme, still picture. Only there.
+    static let typeSticker: Color = rgb(0xFFD35C)
+    static let typeGIF: Color = rgb(0x7CC4FF)
+    static let typeMeme: Color = rgb(0xC9A2FF)
+    static let typePicture: Color = rgb(0x8FE3A8)
+    /// The glyph and word on those badges.
+    static let onTypeBadge: Color = rgb(0x111111)
     /// Where the panel isn't glass (the face column's button rims): close to the glass's tint.
     static let panelBackground: Color = rgb(0x1E1E22)
 
