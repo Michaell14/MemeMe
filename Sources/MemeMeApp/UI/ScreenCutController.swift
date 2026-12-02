@@ -404,6 +404,7 @@ private final class ScreenCutPanel: NSPanel {
         close()
         do {
             let png = try ScreenSubjects.stickerPNG(of: piece)
+            model.supersedePendingCopies()
             let url = try Clipboard.copy(data: png, fileName: "sticker.png")
             HUDController.shared.showCopied(thumbnail: url)
         } catch {
@@ -419,12 +420,23 @@ private final class ScreenCutPanel: NSPanel {
         Task {
             do {
                 let png = try ScreenSubjects.stickerPNG(of: piece)
+                // Saving also copies it, ready to paste (like Clip me).
+                var copied = false
+                do {
+                    model.supersedePendingCopies()
+                    try Clipboard.copy(data: png, fileName: "sticker.png")
+                    copied = true
+                } catch {
+                    cutLog.error("Copying a saved screen sticker failed: \(error.localizedDescription, privacy: .public)")
+                }
+                let copiedSuffix = copied ? " · Copied" : ""
                 let made = try await friends.makeScreenSticker(png: png, name: name, sourceApp: sourceApp)
                 // Filed in the ticked groups even when it was already one of your stickers.
                 let filed = model.fileSticker(made.item.id, inGroups: groupIDs, newGroupNames: newGroupNames)
                 guard made.isNew else {
-                    HUDController.shared.show(filed.isEmpty ? "Already one of your stickers"
-                                                            : "Already one of your stickers · in \(ScreenCutController.list(filed))",
+                    HUDController.shared.show((filed.isEmpty ? "Already one of your stickers"
+                                                             : "Already one of your stickers · in \(ScreenCutController.list(filed))")
+                                                  + copiedSuffix,
                                               thumbnail: made.item.fileURL)
                     return
                 }
@@ -433,7 +445,7 @@ private final class ScreenCutPanel: NSPanel {
                     HUDController.shared.show("Sticker removed")
                 }
                 let place = filed.isEmpty ? "My Stickers" : ScreenCutController.list(filed)
-                HUDController.shared.show("Saved “\(made.item.displayName)” to \(place)",
+                HUDController.shared.show("Saved “\(made.item.displayName)” to \(place)\(copiedSuffix)",
                                           thumbnail: made.item.fileURL, action: undo)
             } catch {
                 cutLog.error("Saving a screen sticker failed: \(error.localizedDescription, privacy: .public)")
