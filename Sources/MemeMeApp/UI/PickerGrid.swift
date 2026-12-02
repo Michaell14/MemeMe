@@ -752,8 +752,9 @@ struct PickerTile: View {
     }
 }
 
-/// What a result is, beside its name: a colored chip with a glyph and a word (STICKER, GIF, MEME, PIC), so kinds tell
-/// apart at a glance in mixed rows. Where it is from stays in the tooltip and VoiceOver.
+/// What a result is, beside its name: a glyph in the kind's color (sticker, GIF, classic meme, still picture), with no
+/// chip behind it, so kinds tell apart at a glance without pulling the eye from the names. Where it is from stays in
+/// the tooltip and VoiceOver.
 struct TypeBadge: View {
     enum Kind: Equatable {
         case sticker, gif, meme, picture
@@ -765,15 +766,6 @@ struct TypeBadge: View {
             case .gif: self = .gif
             case let .feed(_, feed): self = feed.isSticker ? .sticker : .gif
             case .template: self = .meme
-            }
-        }
-
-        var word: String {
-            switch self {
-            case .sticker: return "STICKER"
-            case .gif: return "GIF"
-            case .meme: return "MEME"
-            case .picture: return "PIC"
             }
         }
 
@@ -790,20 +782,10 @@ struct TypeBadge: View {
     let kind: Kind
 
     var body: some View {
-        HStack(spacing: 3) {
-            glyph
-                .frame(width: 8, height: 8)
-            Text(verbatim: kind.word)
-                .font(.system(size: 8, weight: .heavy))
-                .tracking(0.4)
-                .fixedSize()
-        }
-        .foregroundColor(Theme.onTypeBadge)
-        .padding(.horizontal, 4)
-        .frame(height: 14)
-        .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(kind.color))
-        .fixedSize()
-        .accessibilityHidden(true)
+        glyph
+            .foregroundColor(kind.color)
+            .frame(width: 12, height: 14)
+            .accessibilityHidden(true)
     }
 
     @ViewBuilder
@@ -811,12 +793,13 @@ struct TypeBadge: View {
         switch kind {
         case .sticker:
             PeeledSticker()
+                .frame(width: 9, height: 9)
         case .gif:
-            Image(systemName: "play.fill").font(.system(size: 7, weight: .bold))
+            Image(systemName: "play.fill").font(.system(size: 9, weight: .semibold))
         case .meme:
-            Image(systemName: "text.below.photo").font(.system(size: 7, weight: .bold))
+            Image(systemName: "text.below.photo").font(.system(size: 9, weight: .semibold))
         case .picture:
-            Image(systemName: "photo.fill").font(.system(size: 7, weight: .bold))
+            Image(systemName: "photo.fill").font(.system(size: 9, weight: .semibold))
         }
     }
 }

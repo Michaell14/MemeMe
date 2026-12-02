@@ -1543,7 +1543,7 @@ Key handling:
 struct PanelView: View { init(model: AppModel) }                                    // the search panel per DESIGN.md
 struct FaceColumn: View { init(model: AppModel) }                                    // the camera's column while model.showsFaceColumn: the 168 pt mirror (CameraPreviewView with region clicks → model.leanOn / silhouette / image / drop well), the word or the hint, a meter per part
 struct PickerGrid: View { init(model: AppModel) }                                    // model.layout: its title, GIPHY's credit, the tiles in a ScrollView following model.focusedIndex
-struct PickerTile: View { init(pick: Pick, size: CGFloat, isFocused: Bool, isNew: Bool, canSave: Bool, isSaved: Bool, model: AppModel) }   // a square tile, its name and type badge (STICKER, GIF, MEME, PIC) under it
+struct PickerTile: View { init(pick: Pick, size: CGFloat, isFocused: Bool, isNew: Bool, canSave: Bool, isSaved: Bool, model: AppModel) }   // a square tile, its name and a type glyph (sticker, GIF, meme, picture) under it
 struct PoweredByGiphyMark: View                                                      // "Powered by" + GIPHY's logo
 struct SourceGlyph: View; struct Keycap: View                                        // a source's glyph; one key of a shortcut
 struct FooterView: View { @ObservedObject var model: AppModel }                     // only while footer != .hidden: indexing, added, update
