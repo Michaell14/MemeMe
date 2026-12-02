@@ -55,8 +55,16 @@ final class AppModelTests: XCTestCase {
 
     /// `poseNamer`: nil = a stand-in without a model (`StubPoseNamer`).
     @MainActor
+    /// `writesFiles`: gives each item without a file a stand-in one (where its folder exists), as the panel forgets
+    /// items whose file is gone.
     private func makeModel(in sandbox: TestSandbox, items: [LibraryItem], people: [Person] = [],
-                           poseNamer: (any PoseNaming)? = nil) throws -> AppModel {
+                           poseNamer: (any PoseNaming)? = nil, writesFiles: Bool = true) throws -> AppModel {
+        if writesFiles {
+            for item in items where !FileManager.default.fileExists(atPath: item.fileURL.path) {
+                guard FileManager.default.fileExists(atPath: item.fileURL.deletingLastPathComponent().path) else { continue }
+                try Data([0x89, 0x50, 0x4E, 0x47]).write(to: item.fileURL)
+            }
+        }
         let store = try LibraryStore(rootURL: sandbox.url.appendingPathComponent("Library", isDirectory: true))
         var settings = store.settings
         settings.webDiscoverEnabled = false
@@ -468,6 +476,45 @@ final class AppModelTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: items.march.fileURL.path), "its file goes to the Trash")
         XCTAssertFalse(model.savedIDs.contains(items.march.id), "and it leaves Favorites")
         XCTAssertFalse(model.canDelete(.meme(items.march)))
+    }
+
+    /// A recent or favorite whose file was moved or deleted outside MemeMe is forgotten, not left as a blank tile;
+    /// one on a disk that isn't connected, or evicted by iCloud, is kept.
+    @MainActor
+    func testAPictureWhoseFileIsGoneIsForgotten() throws {
+        let sandbox = try TestSandbox()
+        defer { sandbox.remove() }
+        let items = fixtures(in: sandbox)
+        try Data([0x89, 0x50, 0x4E, 0x47]).write(to: items.march.fileURL)
+        // items.unrelated has no file in a folder that exists: moved or deleted.
+        var offDisk = items.january
+        offDisk.fileURL = URL(fileURLWithPath: "/Volumes/Not Plugged In/Memes/IMG_0001.png")
+        let evicted = LibraryItem(
+            fileURL: sandbox.file("Screenshot evicted.png"),
+            displayName: "Screenshot evicted",
+            kind: .mine,
+            tier: .meme,
+            source: "Desktop",
+            addedAt: AppModelTests.march15,
+            fileModifiedAt: AppModelTests.march15,
+            contentHash: "hash-evicted"
+        )
+        try Data().write(to: sandbox.file(".Screenshot evicted.png.icloud"))
+        let model = try makeModel(in: sandbox, items: [items.march, items.unrelated, offDisk, evicted],
+                                  writesFiles: false)
+
+        // Opening the panel: Recent fills with the newest, none of them sent or starred.
+        model.panelWillShow(previousApp: nil)
+        defer {
+            model.panelDidHide()
+            model.saveNow()
+        }
+        XCTAssertFalse(model.results.contains { $0.item.id == items.unrelated.id }, "no blank tile in Recent")
+        XCTAssertTrue(model.results.contains { $0.item.id == items.march.id })
+        XCTAssertNil(model.store.item(id: items.unrelated.id), "a moved or deleted file is forgotten")
+        XCTAssertNotNil(model.store.item(id: items.march.id), "one that is there stays")
+        XCTAssertNotNil(model.store.item(id: offDisk.id), "one on a disk that isn't connected stays")
+        XCTAssertNotNil(model.store.item(id: evicted.id), "one iCloud evicted stays")
     }
 
     /// When the file can't go to the Trash, nothing is forgotten: the next scan would otherwise find it again.
