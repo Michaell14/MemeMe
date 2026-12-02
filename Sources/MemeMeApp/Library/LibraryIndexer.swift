@@ -246,6 +246,32 @@ struct IndexBatch: Identifiable, Equatable {
         return ids.count
     }
 
+    /// Forgets those of `ids` whose file is gone from its place, wherever it was (a screenshot moved off the Desktop
+    /// or deleted in Finder, say), so a tile doesn't stay blank until the folder is scanned again. A file on a disk
+    /// that isn't connected (its folder is missing too), or one iCloud evicted (a ".name.icloud" placeholder beside
+    /// it), is still yours and is kept. Returns how many were forgotten.
+    @discardableResult
+    func forgetMissing(_ ids: Set<UUID>) -> Int {
+        let missing = Set(ids.filter { id in
+            guard let item = store.item(id: id), item.fileURL.isFileURL else { return false }
+            // Its folder must still be there: a file on a disk that isn't plugged in isn't gone.
+            return !FileManager.default.fileExists(atPath: item.fileURL.path)
+                && FileManager.default.fileExists(atPath: item.fileURL.deletingLastPathComponent().path)
+                && LibraryIndexer.iCloudPlaceholder(for: item.fileURL) == nil
+        })
+        guard !missing.isEmpty else { return 0 }
+        removeIndexedItems(missing)
+        flushChanges()
+        return missing.count
+    }
+
+    /// The ".name.icloud" file iCloud leaves where it evicted a file to save space; nil when there is none.
+    nonisolated static func iCloudPlaceholder(for url: URL) -> URL? {
+        let placeholder = url.deletingLastPathComponent()
+            .appendingPathComponent("." + url.lastPathComponent + ".icloud", isDirectory: false)
+        return FileManager.default.fileExists(atPath: placeholder.path) ? placeholder : nil
+    }
+
     /// Forgets items deleted from the panel (their file is already in the Trash), saves and tells the app.
     func forget(ids: Set<UUID>) {
         guard !ids.isEmpty else { return }

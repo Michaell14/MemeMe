@@ -907,8 +907,10 @@ private struct DescribedPhrase {
     func panelWillShow(previousApp: NSRunningApplication?) {
         // A notice still showing (e.g. "Save as sticker" from the last capture) sits where the panel opens.
         HUDController.shared.dismiss()
-        // A kept image or sticker deleted in Finder while the panel was closed doesn't come back as a tile.
+        // A kept image or sticker deleted in Finder while the panel was closed doesn't come back as a tile, nor does a
+        // recent or favorite whose file was moved or deleted from a folder MemeMe looks in.
         indexer.removeItemsWithMissingFiles()
+        indexer.forgetMissing(Set(store.recents.byApp.values.joined()).union(store.recents.saved))
         syncHybridIndex()
         sessionID += 1
         let ownBundleID = Bundle.main.bundleIdentifier
@@ -4144,9 +4146,13 @@ private struct DescribedPhrase {
         // The panel this pick came from may have closed (and another opened) while a GIPHY GIF downloaded.
         let isSameOpen = session == sessionID && isPanelVisible
         guard let fileURL = resolved else {
-            // A kept image or sticker deleted in Finder while the panel was open: forget it (its tile goes too).
-            if case .meme = pick {
+            // Its file was moved or deleted (in Finder, say) while the panel was open: forget it (its tile goes too).
+            if case let .meme(item) = pick {
                 indexer.removeItemsWithMissingFiles()
+                if indexer.forgetMissing([item.id]) > 0 || store.item(id: item.id) == nil {
+                    HUDController.shared.show("That file was moved or deleted, so it’s gone from MemeMe.")
+                    return
+                }
             }
             HUDController.shared.show("Couldn’t copy that one. Try another.")
             return
@@ -4188,7 +4194,8 @@ private struct DescribedPhrase {
     private func resolveFileForCopy(_ pick: Pick) async -> URL? {
         switch pick {
         case let .meme(item):
-            return FileManager.default.fileExists(atPath: item.fileURL.path) ? item.fileURL : nil
+            if FileManager.default.fileExists(atPath: item.fileURL.path) { return item.fileURL }
+            return await downloadFromICloud(item.fileURL)
         case let .gif(gif):
             let slowNotice = AppModel.slowCopyNotice()
             let url = await web.prepareForCopy(gif)
@@ -4205,6 +4212,26 @@ private struct DescribedPhrase {
             slowNotice.cancel()
             return url
         }
+    }
+
+    /// A file iCloud evicted to save space (only a ".name.icloud" placeholder is left): asks for it back and waits up
+    /// to 20 s, saying "Copying…" if it takes a while. Nil when there is no placeholder or it doesn't arrive.
+    private func downloadFromICloud(_ url: URL) async -> URL? {
+        guard LibraryIndexer.iCloudPlaceholder(for: url) != nil else { return nil }
+        do {
+            try FileManager.default.startDownloadingUbiquitousItem(at: url)
+        } catch {
+            modelLog.error("Asking iCloud for an evicted file failed")
+            return nil
+        }
+        let slowNotice = AppModel.slowCopyNotice()
+        defer { slowNotice.cancel() }
+        for _ in 0..<80 {
+            if FileManager.default.fileExists(atPath: url.path) { return url }
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            if Task.isCancelled { return nil }
+        }
+        return nil
     }
 
     /// "Copying…" once a download takes longer than `slowCopyNanoseconds`; cancel it when the file is there.

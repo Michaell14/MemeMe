@@ -470,6 +470,38 @@ final class AppModelTests: XCTestCase {
         XCTAssertFalse(model.canDelete(.meme(items.march)))
     }
 
+    /// A recent or favorite whose file was moved or deleted outside MemeMe is forgotten, not left as a blank tile;
+    /// one on a disk that isn't connected, or evicted by iCloud, is kept.
+    @MainActor
+    func testAPictureWhoseFileIsGoneIsForgotten() throws {
+        let sandbox = try TestSandbox()
+        defer { sandbox.remove() }
+        let items = fixtures(in: sandbox)
+        try Data([0x89, 0x50, 0x4E, 0x47]).write(to: items.march.fileURL)
+        // items.unrelated has no file in a folder that exists: moved or deleted.
+        var offDisk = items.january
+        offDisk.fileURL = URL(fileURLWithPath: "/Volumes/Not Plugged In/Memes/IMG_0001.png")
+        let evicted = LibraryItem(
+            fileURL: sandbox.file("Screenshot evicted.png"),
+            displayName: "Screenshot evicted",
+            kind: .mine,
+            tier: .meme,
+            source: "Desktop",
+            addedAt: AppModelTests.march15,
+            fileModifiedAt: AppModelTests.march15,
+            contentHash: "hash-evicted"
+        )
+        try Data().write(to: sandbox.file(".Screenshot evicted.png.icloud"))
+        let model = try makeModel(in: sandbox, items: [items.march, items.unrelated, offDisk, evicted])
+
+        let forgotten = model.indexer.forgetMissing([items.march.id, items.unrelated.id, offDisk.id, evicted.id])
+        XCTAssertEqual(forgotten, 1)
+        XCTAssertNil(model.store.item(id: items.unrelated.id), "a moved or deleted file is forgotten")
+        XCTAssertNotNil(model.store.item(id: items.march.id), "one that is there stays")
+        XCTAssertNotNil(model.store.item(id: offDisk.id), "one on a disk that isn't connected stays")
+        XCTAssertNotNil(model.store.item(id: evicted.id), "one iCloud evicted stays")
+    }
+
     /// When the file can't go to the Trash, nothing is forgotten: the next scan would otherwise find it again.
     @MainActor
     func testAPictureThatCantBeTrashedIsKept() throws {
