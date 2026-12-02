@@ -470,6 +470,43 @@ final class AppModelTests: XCTestCase {
         XCTAssertFalse(model.canDelete(.meme(items.march)))
     }
 
+    /// When the file can't go to the Trash, nothing is forgotten: the next scan would otherwise find it again.
+    @MainActor
+    func testAPictureThatCantBeTrashedIsKept() throws {
+        let sandbox = try TestSandbox()
+        defer { sandbox.remove() }
+        let locked = try sandbox.directory("Locked")
+        let fileURL = locked.appendingPathComponent("stuck.png", isDirectory: false)
+        try Data([0x89, 0x50, 0x4E, 0x47]).write(to: fileURL)
+        let picture = LibraryItem(
+            fileURL: fileURL,
+            displayName: "Stuck",
+            kind: .mine,
+            tier: .meme,
+            source: "Locked",
+            addedAt: AppModelTests.march15,
+            fileModifiedAt: AppModelTests.march15,
+            contentHash: "hash-stuck"
+        )
+        let model = try makeModel(in: sandbox, items: [picture])
+        model.panelWillShow(previousApp: nil)
+        defer {
+            model.panelDidHide()
+            model.saveNow()
+        }
+        model.toggleSaved(.meme(picture))
+
+        // A folder the file can't be moved out of.
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: locked.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path) }
+
+        XCTAssertThrowsError(try model.removeImage(id: picture.id))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: fileURL.path), "the file stays")
+        XCTAssertNotNil(model.store.item(id: picture.id), "and MemeMe keeps it")
+        XCTAssertTrue(model.savedIDs.contains(picture.id), "still a favorite")
+        XCTAssertTrue(model.canDelete(.meme(picture)))
+    }
+
     /// My Stickers with groups: chips (All, each group, Ungrouped), a row per group then Ungrouped, each from its own
     /// row, so the arrow keys and ⌘1–⌘9 skip where a row ends early; a chip shows one group; ⌘K files a sticker.
     @MainActor

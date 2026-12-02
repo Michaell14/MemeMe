@@ -558,6 +558,9 @@ struct IndexBatch: Identifiable, Equatable {
                 replace(existing, with: item)
                 ignoredFiles[file.path] = nil
                 duplicateHashes[file.path] = nil
+            } else if !FileManager.default.fileExists(atPath: file.path) {
+                // Deleted (moved to the Trash from the panel, say) while it was being analyzed: don't bring it back.
+                break
             } else if store.add(item) {
                 ignoredFiles[file.path] = nil
                 duplicateHashes[file.path] = nil
