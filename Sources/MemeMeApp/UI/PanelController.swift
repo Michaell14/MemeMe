@@ -586,8 +586,9 @@ final class PanelController: NSObject {
             return nil
 
         case KeyCode.delete where hasCommand && flags.intersection([.control, .option, .shift]).isEmpty:
-            // ⌘⌫ with nothing typed: delete the focused sticker (it asks first). With text, the field's own ⌘⌫.
-            guard model.queryText.isEmpty, model.deleteFocusedSticker() else { return event }
+            // ⌘⌫ with nothing typed: delete the focused sticker, picture or GIF (it asks first). With text, the
+            // field's own ⌘⌫.
+            guard model.queryText.isEmpty, model.deleteFocused() else { return event }
             return nil
 
         case KeyCode.z where hasCommand && flags.intersection([.control, .option, .shift]).isEmpty && model.faceEdit != nil:

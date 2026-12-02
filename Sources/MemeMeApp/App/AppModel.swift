@@ -37,7 +37,7 @@ struct GroupChip: Identifiable, Equatable {
 
 /// What the actions menu (⌘K) can do with the selected result.
 enum PickAction: String, CaseIterable, Equatable {
-    case copy, copyLink, copyMarkdown, toggleFavorite, moreLikeThis, showInFinder, openInBrowser, deleteSticker
+    case copy, copyLink, copyMarkdown, toggleFavorite, moreLikeThis, showInFinder, openInBrowser, delete
 }
 
 /// One row of a menu over the panel.
@@ -1177,7 +1177,7 @@ private struct DescribedPhrase {
             if canSave(pick) { keep.append(.toggleFavorite) }
             keep.append(.moreLikeThis)
             var groups: [[PickAction]] = [[.copy], keep, [.showInFinder]]
-            if canDeleteSticker(pick) { groups.append([.deleteSticker]) }
+            if canDelete(pick) { groups.append([.delete]) }
             return groups
         case .gif, .feed, .template:
             return [[.copy, .copyLink, .copyMarkdown], [.openInBrowser]]
@@ -1229,7 +1229,7 @@ private struct DescribedPhrase {
         case .moreLikeThis: return "More Like This"
         case .showInFinder: return "Show in Finder"
         case .openInBrowser: return pick.isFromGiphy ? "Open on GIPHY" : "Open in Browser"
-        case .deleteSticker: return "Delete Sticker…"
+        case .delete: return "Delete " + pick.copyNoun + "…"
         }
     }
 
@@ -1242,7 +1242,7 @@ private struct DescribedPhrase {
         case .moreLikeThis: return "sparkles"
         case .showInFinder: return "folder"
         case .openInBrowser: return "globe"
-        case .deleteSticker: return "trash"
+        case .delete: return "trash"
         }
     }
 
@@ -1256,7 +1256,7 @@ private struct DescribedPhrase {
         case .moreLikeThis: return ["⌘", "M"]
         case .showInFinder: return ["⇧", "⌘", "R"]
         case .openInBrowser: return ["⌘", "O"]
-        case .deleteSticker: return ["⌘", "⌫"]
+        case .delete: return ["⌘", "⌫"]
         }
     }
 
@@ -1284,8 +1284,8 @@ private struct DescribedPhrase {
             guard let link = AppModel.link(for: pick) else { return }
             onRequestClose?()
             NSWorkspace.shared.open(link)
-        case .deleteSticker:
-            deleteSticker(pick)
+        case .delete:
+            delete(pick)
         }
     }
 
@@ -1884,9 +1884,70 @@ private struct DescribedPhrase {
         refreshCurrentResults()
     }
 
-    func deleteFocusedSticker() -> Bool {
-        guard let pick = focusedPick, canDeleteSticker(pick) else { return false }
-        deleteSticker(pick)
+    // MARK: - Deleting pictures and GIFs
+
+    /// Your own pictures and GIFs (kept, or found in the folders MemeMe looks in) can be deleted too; their file goes
+    /// to the Trash, so a file in one of your folders can be put back.
+    func canDeleteImage(_ pick: Pick) -> Bool {
+        guard case let .meme(item) = pick, !item.isSticker, item.kind == .mine else { return false }
+        return store.item(id: item.id) != nil
+    }
+
+    /// A sticker, or a picture or GIF of yours.
+    func canDelete(_ pick: Pick) -> Bool {
+        canDeleteSticker(pick) || canDeleteImage(pick)
+    }
+
+    /// Delete on a tile's menu, ⌘K and ⌘⌫: asks first.
+    func delete(_ pick: Pick) {
+        if canDeleteSticker(pick) {
+            deleteSticker(pick)
+        } else if canDeleteImage(pick) {
+            deleteImage(pick)
+        }
+    }
+
+    /// Asks, then moves the picture's file to the Trash and forgets it.
+    func deleteImage(_ pick: Pick) {
+        guard canDeleteImage(pick), case let .meme(item) = pick else { return }
+        let alert = NSAlert()
+        alert.messageText = "Delete “\(item.displayName)”?"
+        let folder = item.fileURL.deletingLastPathComponent().lastPathComponent
+        alert.informativeText = item.source == AppModel.keptSource
+            ? "It's removed from MemeMe and its file is moved to the Trash."
+            : "It's removed from MemeMe and “\(item.fileURL.lastPathComponent)” is moved from \(folder) to the Trash."
+        alert.addButton(withTitle: "Move to Trash")
+        alert.addButton(withTitle: "Cancel")
+        alert.buttons.first?.hasDestructiveAction = true
+        guard FrontModal.run(alert) == .alertFirstButtonReturn else { return }
+        do {
+            try removeImage(id: item.id)
+        } catch {
+            let failure = NSAlert()
+            failure.messageText = "“\(item.displayName)” couldn't be moved to the Trash."
+            failure.informativeText = error.localizedDescription
+            failure.addButton(withTitle: "OK")
+            _ = FrontModal.run(failure)
+        }
+    }
+
+    /// Moves the file to the Trash and forgets the item without asking (`deleteImage` asks); the grid drops its tile.
+    /// Throws, keeping the item, when the file can't be trashed, so the next scan wouldn't bring it back anyway.
+    func removeImage(id: UUID) throws {
+        guard let item = store.item(id: id), !item.isSticker, item.kind == .mine else { return }
+        if FileManager.default.fileExists(atPath: item.fileURL.path) {
+            try FileManager.default.trashItem(at: item.fileURL, resultingItemURL: nil)
+        }
+        indexer.forget(ids: [id])
+        savedIDs = Set(store.recents.saved)
+        refreshFooter()
+        refreshCurrentResults()
+    }
+
+    /// ⌘⌫ on the focused tile: a sticker, or a picture or GIF of yours. False when it can't be deleted.
+    func deleteFocused() -> Bool {
+        guard let pick = focusedPick, canDelete(pick) else { return false }
+        delete(pick)
         return true
     }
 

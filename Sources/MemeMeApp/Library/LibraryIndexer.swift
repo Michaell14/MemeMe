@@ -246,6 +246,13 @@ struct IndexBatch: Identifiable, Equatable {
         return ids.count
     }
 
+    /// Forgets items deleted from the panel (their file is already in the Trash), saves and tells the app.
+    func forget(ids: Set<UUID>) {
+        guard !ids.isEmpty else { return }
+        removeIndexedItems(ids)
+        flushChanges()
+    }
+
     /// Removes the batch's items. For a folder scan it also stops collecting from those folders,
     /// so the next scan doesn't bring the files back.
     func undo(_ batch: IndexBatch) {
@@ -551,6 +558,9 @@ struct IndexBatch: Identifiable, Equatable {
                 replace(existing, with: item)
                 ignoredFiles[file.path] = nil
                 duplicateHashes[file.path] = nil
+            } else if !FileManager.default.fileExists(atPath: file.path) {
+                // Deleted (moved to the Trash from the panel, say) while it was being analyzed: don't bring it back.
+                break
             } else if store.add(item) {
                 ignoredFiles[file.path] = nil
                 duplicateHashes[file.path] = nil
