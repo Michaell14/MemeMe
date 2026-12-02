@@ -1310,6 +1310,12 @@ private struct DescribedPhrase {
         return "![\(title)](\(media.absoluteString))"
     }
 
+    /// Something outside the panel (a screen cut) is about to copy: a pick still downloading leaves the clipboard alone.
+    func supersedePendingCopies() {
+        commitToken += 1
+        committingSession = nil
+    }
+
     /// Puts `text` on the clipboard, closes the panel and says so.
     private func copyText(_ text: String, notice: String) {
         commitToken += 1

@@ -404,6 +404,7 @@ private final class ScreenCutPanel: NSPanel {
         close()
         do {
             let png = try ScreenSubjects.stickerPNG(of: piece)
+            model.supersedePendingCopies()
             let url = try Clipboard.copy(data: png, fileName: "sticker.png")
             HUDController.shared.showCopied(thumbnail: url)
         } catch {
@@ -422,6 +423,7 @@ private final class ScreenCutPanel: NSPanel {
                 // Saving also copies it, ready to paste (like Clip me).
                 var copied = false
                 do {
+                    model.supersedePendingCopies()
                     try Clipboard.copy(data: png, fileName: "sticker.png")
                     copied = true
                 } catch {
