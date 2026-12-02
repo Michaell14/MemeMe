@@ -595,7 +595,7 @@ struct PickerTile: View {
             isHovered = inside
         }
         .contentShape(Rectangle())
-        .help(pick.title)
+        .help(Text(verbatim: helpText))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
         .accessibilityAddTraits(.isButton)
@@ -704,6 +704,25 @@ struct PickerTile: View {
             }
             .allowsHitTesting(false)
         }
+    }
+
+    /// The tooltip: its name and where it is from, which the type badge under the tile doesn't say.
+    private var helpText: String {
+        let name = pick.title.isEmpty ? "Untitled" : pick.title
+        let source: String
+        switch pick {
+        case let .meme(item):
+            switch item.kind {
+            case .mine: source = item.isSticker ? "Your sticker" : "On your Mac"
+            case .friend: source = "Friend sticker"
+            case .pack: source = "From a pack"
+            case .web: source = item.attribution ?? "Via GIPHY"
+            }
+        case .gif: source = "From GIPHY"
+        case let .feed(_, feed): source = "From \(feed.service.name)"
+        case .template: source = "Classic meme from Imgflip"
+        }
+        return "\(name) · \(source)"
     }
 
     private var accessibilityText: String {
