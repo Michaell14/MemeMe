@@ -237,7 +237,6 @@ struct PickerGrid: View {
                 return false
             }()
             PickerTile(pick: pick, size: size, isFocused: model.isPanelVisible && model.focusedIndex == slot,
-                       marksType: model.source == .all || model.source == .favorites,
                        isNew: isNew, canSave: model.canSave(pick), isSaved: model.isSaved(pick), model: model)
                 .onHover { inside in
                     if inside {
@@ -556,8 +555,6 @@ struct PickerTile: View {
     let pick: Pick
     let size: CGFloat
     let isFocused: Bool
-    /// Kinds mix (All Sources, Favorites): GIFs of yours carry a "GIF" tag.
-    let marksType: Bool
     /// Clip me's sticker, just made: "NEW".
     let isNew: Bool
     /// One of yours, so it can be starred; and whether it is.
@@ -570,12 +567,11 @@ struct PickerTile: View {
 
     private let cornerRadius: CGFloat = Theme.tileRadius
 
-    init(pick: Pick, size: CGFloat, isFocused: Bool, marksType: Bool,
+    init(pick: Pick, size: CGFloat, isFocused: Bool,
          isNew: Bool, canSave: Bool, isSaved: Bool, model: AppModel) {
         self.pick = pick
         self.size = size
         self.isFocused = isFocused
-        self.marksType = marksType
         self.isNew = isNew
         self.canSave = canSave
         self.isSaved = isSaved
@@ -586,7 +582,7 @@ struct PickerTile: View {
         VStack(alignment: .leading, spacing: 8) {
             art
             HStack(spacing: 6) {
-                SourceBadge(pick: pick)
+                TypeBadge(kind: TypeBadge.Kind(pick))
                 Text(verbatim: pick.title.isEmpty ? "Untitled" : pick.title)
                     .font(.system(size: 12, weight: isFocused ? .semibold : .medium))
                     .foregroundColor(isFocused ? Color.white : Theme.softTitle)
@@ -599,7 +595,7 @@ struct PickerTile: View {
             isHovered = inside
         }
         .contentShape(Rectangle())
-        .help(pick.title)
+        .help(Text(verbatim: helpText))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
         .accessibilityAddTraits(.isButton)
@@ -616,7 +612,6 @@ struct PickerTile: View {
                     .allowsHitTesting(false)
             }
             .shadow(color: .black.opacity(isHovered && !isFocused ? 0.3 : 0), radius: 12, x: 0, y: 10)
-            .overlay(alignment: .bottomLeading) { gifTag }
             .overlay(alignment: .topTrailing) { saveControl }
             .overlay(alignment: .topLeading) { newTag }
             .overlay { ring }
@@ -658,24 +653,6 @@ struct PickerTile: View {
                 .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Theme.accent))
                 .padding(6)
                 .allowsHitTesting(false)
-        }
-    }
-
-    @ViewBuilder
-    private var gifTag: some View {
-        if marksType, case let .meme(item) = pick, item.isAnimated, !item.isSticker {
-            Text("GIF")
-                .font(.system(size: 10, weight: .bold))
-                .tracking(0.4)
-                .foregroundColor(.white)
-                .padding(.horizontal, 5)
-                .frame(height: 16)
-                .background(
-                    RoundedRectangle(cornerRadius: 5, style: .continuous)
-                        .fill(Theme.badgeBackground)
-                )
-                .padding(6)
-                .accessibilityHidden(true)
         }
     }
 
@@ -729,6 +706,25 @@ struct PickerTile: View {
         }
     }
 
+    /// The tooltip: its name and where it is from, which the type badge under the tile doesn't say.
+    private var helpText: String {
+        let name = pick.title.isEmpty ? "Untitled" : pick.title
+        let source: String
+        switch pick {
+        case let .meme(item):
+            switch item.kind {
+            case .mine: source = item.isSticker ? "Your sticker" : "On your Mac"
+            case .friend: source = "Friend sticker"
+            case .pack: source = "From a pack"
+            case .web: source = item.attribution ?? "Via GIPHY"
+            }
+        case .gif: source = "From GIPHY"
+        case let .feed(_, feed): source = "From \(feed.service.name)"
+        case .template: source = "Classic meme from Imgflip"
+        }
+        return "\(name) · \(source)"
+    }
+
     private var accessibilityText: String {
         let action = "Copy and go back to the chat."
         switch pick {
@@ -756,36 +752,107 @@ struct PickerTile: View {
     }
 }
 
-/// Where a result is from, beside its name: GIPHY (a "G"), KLIPY (a "K"), a classic meme, one of your stickers, or
-/// your Mac.
-private struct SourceBadge: View {
-    let pick: Pick
+/// What a result is, beside its name: a colored chip with a glyph and a word (STICKER, GIF, MEME, PIC), so kinds tell
+/// apart at a glance in mixed rows. Where it is from stays in the tooltip and VoiceOver.
+struct TypeBadge: View {
+    enum Kind: Equatable {
+        case sticker, gif, meme, picture
 
-    var body: some View {
-        Group {
-            if let service = pick.webService {
-                Text(verbatim: service == .klipy ? "K" : "G")
-                    .font(.system(size: 8, weight: .heavy))
-                    .foregroundColor(Theme.text)
-                    .frame(width: 14, height: 14)
-                    .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Color.black))
-                    .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
-            } else {
-                Image(systemName: symbol)
-                    .font(.system(size: 7.5, weight: .semibold))
-                    .foregroundColor(Theme.text)
-                    .frame(width: 14, height: 14)
-                    .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Theme.glassFillStrong))
+        init(_ pick: Pick) {
+            switch pick {
+            case let .meme(item):
+                if item.isSticker { self = .sticker } else { self = item.isAnimated ? .gif : .picture }
+            case .gif: self = .gif
+            case let .feed(_, feed): self = feed.isSticker ? .sticker : .gif
+            case .template: self = .meme
             }
         }
+
+        var word: String {
+            switch self {
+            case .sticker: return "STICKER"
+            case .gif: return "GIF"
+            case .meme: return "MEME"
+            case .picture: return "PIC"
+            }
+        }
+
+        var color: Color {
+            switch self {
+            case .sticker: return Theme.typeSticker
+            case .gif: return Theme.typeGIF
+            case .meme: return Theme.typeMeme
+            case .picture: return Theme.typePicture
+            }
+        }
+    }
+
+    let kind: Kind
+
+    var body: some View {
+        HStack(spacing: 3) {
+            glyph
+                .frame(width: 8, height: 8)
+            Text(verbatim: kind.word)
+                .font(.system(size: 8, weight: .heavy))
+                .tracking(0.4)
+                .fixedSize()
+        }
+        .foregroundColor(Theme.onTypeBadge)
+        .padding(.horizontal, 4)
+        .frame(height: 14)
+        .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(kind.color))
+        .fixedSize()
         .accessibilityHidden(true)
     }
 
-    private var symbol: String {
-        switch pick {
-        case let .meme(item): return item.isSticker ? "face.smiling" : "laptopcomputer"
-        case .template: return "text.below.photo"
-        case .gif, .feed: return "play.rectangle"
+    @ViewBuilder
+    private var glyph: some View {
+        switch kind {
+        case .sticker:
+            PeeledSticker()
+        case .gif:
+            Image(systemName: "play.fill").font(.system(size: 7, weight: .bold))
+        case .meme:
+            Image(systemName: "text.below.photo").font(.system(size: 7, weight: .bold))
+        case .picture:
+            Image(systemName: "photo.fill").font(.system(size: 7, weight: .bold))
+        }
+    }
+}
+
+/// A square with its bottom-right corner peeled up: the sticker glyph.
+private struct PeeledSticker: View {
+    var body: some View {
+        ZStack {
+            StickerBody().fill()
+            StickerFlap().fill().opacity(0.45)
+        }
+    }
+
+    private struct StickerBody: Shape {
+        func path(in rect: CGRect) -> Path {
+            let fold = rect.width * 0.42
+            var path = Path()
+            path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+            path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+            path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - fold))
+            path.addLine(to: CGPoint(x: rect.maxX - fold, y: rect.maxY))
+            path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+            path.closeSubpath()
+            return path
+        }
+    }
+
+    private struct StickerFlap: Shape {
+        func path(in rect: CGRect) -> Path {
+            let fold = rect.width * 0.42
+            var path = Path()
+            path.move(to: CGPoint(x: rect.maxX, y: rect.maxY - fold))
+            path.addLine(to: CGPoint(x: rect.maxX - fold, y: rect.maxY - fold))
+            path.addLine(to: CGPoint(x: rect.maxX - fold, y: rect.maxY))
+            path.closeSubpath()
+            return path
         }
     }
 }
