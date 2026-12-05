@@ -163,7 +163,7 @@ Holding a face is still how a search starts; the editor only refines a face that
 
 ## App icon
 
-A white speech bubble with a wink in it on an orange tile (`#FF9A5C` to a deeper orange); macOS grid (824 px tile on a 1024 canvas). The bubble's tail leaves its bottom-left; the wink is ink (`#161B2E`): a pill eye, a closed eye drawn as an arch, and a smile. The 32 and 64 px sizes use a bigger tile and heavier lines, and the 16 px one is drawn pixel by pixel. Sources: `Resources/AppIcon`. It shows in Finder, Launchpad, the DMG window, System Settings and notices; the menu bar keeps its template icon.
+A white, rounded "M" blob with a smiling face on an orange tile (`#FFAE72` to `#EC6431`, top to bottom); macOS grid (824 px tile on a 1024 canvas, a soft drop shadow). The face is ink (`#171B2E`): two round eyes and a small smile. The 64, 32 and 16 px sizes use a bigger tile, bigger eyes and a heavier smile. Sources: `Resources/AppIcon`. It shows in Finder, Launchpad, the DMG window, System Settings and notices; the menu bar keeps its template icon.
 
 ## Menu-bar icon
 

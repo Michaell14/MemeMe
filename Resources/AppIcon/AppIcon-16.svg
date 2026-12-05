@@ -1,25 +1,22 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- 16 px: the biggest tile and features, so the face survives at 16 px. -->
   <defs>
-    <linearGradient id="t" x1="0" y1="1" x2="0" y2="15" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#FFA468"/>
-      <stop offset="0.5" stop-color="#FF9A5C"/>
-      <stop offset="1" stop-color="#EE6530"/>
-    </linearGradient>
-    <filter id="s" x="-20%" y="-20%" width="140%" height="150%">
-      <feGaussianBlur stdDeviation="0.45"/>
+    <linearGradient id="og" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFAE72"/><stop offset="1" stop-color="#EC6431"/></linearGradient>
+    <filter id="sh" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="20"/>
+      <feOffset dy="24" result="b"/>
+      <feFlood flood-color="#000" flood-opacity="0.28"/>
+      <feComposite in2="b" operator="in" result="s"/>
+      <feMerge><feMergeNode in="s"/><feMergeNode in="SourceGraphic"/></feMerge>
     </filter>
   </defs>
-  <rect x="1" y="1.7" width="14" height="14" rx="3" fill="#000" opacity="0.28" filter="url(#s)"/>
-  <rect x="1" y="1" width="14" height="14" rx="3" fill="url(#t)"/>
-  <rect x="2.5" y="3" width="11" height="8" rx="3" fill="#FFFFFF"/>
-  <path d="M4 10 L3 13.5 L7 10.5 Z" fill="#FFFFFF"/>
-  <g shape-rendering="crispEdges" fill="#161B2E">
-    <rect x="5" y="5" width="1" height="2"/>
-    <rect x="9" y="6" width="1" height="1"/>
-    <rect x="10" y="5" width="1" height="1"/>
-    <rect x="11" y="6" width="1" height="1"/>
-    <rect x="5" y="8" width="1" height="1"/>
-    <rect x="6" y="9" width="4" height="1"/>
-    <rect x="10" y="8" width="1" height="1"/>
+  <g transform="translate(64 64) scale(0.875)">
+    <rect width="1024" height="1024" rx="230" fill="url(#og)" filter="url(#sh)"/>
+    <g transform="translate(512 520) scale(1.06) translate(-512 -520) translate(45 186) scale(1.12)">
+      <path d="M440.7 510.0 C457.3 507.2 474.0 500.9 492.0 490.7 C505.8 482.9 516.7 473.6 534.2 454.8 C546.4 441.7 551.4 438.6 561.0 438.6 C569.7 438.5 574.7 441.6 584.2 452.6 C596.0 466.4 603.0 472.4 614.5 478.1 C635.8 488.7 662.5 489.9 683.9 481.0 C704.9 472.4 724.2 451.4 730.9 430.0 C738.7 404.7 737.4 390.4 717.0 283.5 C711.9 256.7 703.1 208.0 698.4 179.7 C695.2 160.5 692.3 151.5 685.9 141.0 C679.8 131.0 663.5 114.3 654.8 109.2 C631.2 95.3 596.3 94.3 569.5 106.9 C555.9 113.2 557.1 112.3 507.0 158.5 C498.9 166.0 487.0 177.2 471.5 192.0 C453.6 209.1 443.3 213.2 431.3 208.0 C423.2 204.6 420.8 201.4 398.0 165.0 C363.2 109.3 359.1 104.5 337.2 93.8 C320.0 85.5 305.0 83.4 285.9 86.6 C260.4 90.9 241.9 101.8 226.5 121.5 C219.2 130.8 186.2 196.2 124.7 323.0 C108.0 357.4 106.3 361.2 104.2 367.5 C95.6 393.0 97.8 423.5 109.7 444.0 C115.3 453.6 131.6 469.7 141.0 474.9 C161.5 486.2 186.5 488.5 209.2 481.4 C222.0 477.3 229.9 472.0 245.5 456.9 C258.3 444.6 260.1 443.1 266.0 441.2 C279.8 436.5 288.7 439.2 299.0 451.1 C330.5 487.4 358.3 504.8 393.0 510.1 C409.0 512.5 426.1 512.5 440.7 510.0 Z" fill="#FFFFFF"/>
+      <circle cx="305" cy="329" r="60" fill="#171B2E"/>
+      <circle cx="531" cy="328" r="60" fill="#171B2E"/>
+      <path d="M364 392 Q418 450 472 392" fill="none" stroke="#171B2E" stroke-width="64" stroke-linecap="round"/>
+    </g>
   </g>
 </svg>
