@@ -1,58 +1,22 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- 64 px: a slightly bigger tile, bigger eyes and a heavier smile. -->
   <defs>
-    <linearGradient id="tileGrad" x1="0" y1="96" x2="0" y2="928" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#FFA468"/>
-      <stop offset="0.5" stop-color="#FF9A5C"/>
-      <stop offset="1" stop-color="#EE6530"/>
-    </linearGradient>
-    <radialGradient id="tileGlow" cx="512" cy="300" r="520" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.12"/>
-      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="edgeGrad" x1="0" y1="96" x2="0" y2="512" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.55"/>
-      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
-    </linearGradient>
-    <linearGradient id="bubbleGrad" x1="0" y1="250" x2="0" y2="800" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#FFFFFF"/>
-      <stop offset="1" stop-color="#F1EEF8"/>
-    </linearGradient>
-    <clipPath id="tileClip"><rect x="96" y="96" width="832" height="832" rx="187" ry="187"/></clipPath>
-    <filter id="tileShadow" x="-20%" y="-20%" width="140%" height="140%">
-      <feGaussianBlur in="SourceAlpha" stdDeviation="12"/>
-      <feOffset dx="0" dy="12" result="blur"/>
-      <feFlood flood-color="#000000" flood-opacity="0.30"/>
-      <feComposite in2="blur" operator="in" result="shadow"/>
-      <feMerge><feMergeNode in="shadow"/><feMergeNode in="SourceGraphic"/></feMerge>
-    </filter>
-    <filter id="bubbleShadow" x="-30%" y="-30%" width="160%" height="160%">
-      <feGaussianBlur stdDeviation="14"/>
+    <linearGradient id="og" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFAE72"/><stop offset="1" stop-color="#EC6431"/></linearGradient>
+    <filter id="sh" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="14.76923076923077"/>
+      <feOffset dy="14.76923076923077" result="b"/>
+      <feFlood flood-color="#000" flood-opacity="0.3"/>
+      <feComposite in2="b" operator="in" result="s"/>
+      <feMerge><feMergeNode in="s"/><feMergeNode in="SourceGraphic"/></feMerge>
     </filter>
   </defs>
-
-  <!-- tile -->
-  <g filter="url(#tileShadow)">
-    <rect x="96" y="96" width="832" height="832" rx="187" ry="187" fill="url(#tileGrad)"/>
-  </g>
-  <g clip-path="url(#tileClip)">
-    <rect x="96" y="96" width="832" height="832" fill="url(#tileGlow)"/>
-  </g>
-  <rect x="97" y="97" width="830" height="830" rx="186" ry="186" fill="none" stroke="#B3471A" stroke-opacity="0.14" stroke-width="2"/>
-  <rect x="99" y="99" width="826" height="826" rx="184" ry="184" fill="none" stroke="url(#edgeGrad)" stroke-width="2"/>
-
-  <g transform="translate(512 470) scale(1.05) translate(-512 -470)">
-    <!-- the bubble: a soft shadow on the tile, then the body and its tail -->
-    <g clip-path="url(#tileClip)" opacity="0.4" filter="url(#bubbleShadow)" transform="translate(0 16)">
-      <rect x="214" y="256" width="596" height="420" rx="168" fill="#9A3A0E"/>
-      <path d="M296 590 C300 690 284 752 238 800 C324 796 404 756 452 664 Z" fill="#9A3A0E"/>
-    </g>
-    <rect x="214" y="256" width="596" height="420" rx="168" fill="url(#bubbleGrad)"/>
-    <path d="M296 590 C300 690 284 752 238 800 C324 796 404 756 452 664 Z" fill="url(#bubbleGrad)"/>
-    <!-- the wink: a pill eye, a closed eye, a grin -->
-    <g fill="#161B2E" stroke="#161B2E" stroke-linecap="round" stroke-linejoin="round">
-      <rect x="366.0" y="355.0" width="76" height="118" rx="38.0" stroke="none"/>
-      <path d="M552 434 Q612 364 672 434" fill="none" stroke-width="48"/>
-      <path d="M368 524 Q512 624 656 524" fill="none" stroke-width="54"/>
+  <g transform="translate(96 96) scale(0.8125)">
+    <rect width="1024" height="1024" rx="230" fill="url(#og)" filter="url(#sh)"/>
+    <g transform="translate(45 186) scale(1.12)">
+      <path d="M440.7 510.0 C457.3 507.2 474.0 500.9 492.0 490.7 C505.8 482.9 516.7 473.6 534.2 454.8 C546.4 441.7 551.4 438.6 561.0 438.6 C569.7 438.5 574.7 441.6 584.2 452.6 C596.0 466.4 603.0 472.4 614.5 478.1 C635.8 488.7 662.5 489.9 683.9 481.0 C704.9 472.4 724.2 451.4 730.9 430.0 C738.7 404.7 737.4 390.4 717.0 283.5 C711.9 256.7 703.1 208.0 698.4 179.7 C695.2 160.5 692.3 151.5 685.9 141.0 C679.8 131.0 663.5 114.3 654.8 109.2 C631.2 95.3 596.3 94.3 569.5 106.9 C555.9 113.2 557.1 112.3 507.0 158.5 C498.9 166.0 487.0 177.2 471.5 192.0 C453.6 209.1 443.3 213.2 431.3 208.0 C423.2 204.6 420.8 201.4 398.0 165.0 C363.2 109.3 359.1 104.5 337.2 93.8 C320.0 85.5 305.0 83.4 285.9 86.6 C260.4 90.9 241.9 101.8 226.5 121.5 C219.2 130.8 186.2 196.2 124.7 323.0 C108.0 357.4 106.3 361.2 104.2 367.5 C95.6 393.0 97.8 423.5 109.7 444.0 C115.3 453.6 131.6 469.7 141.0 474.9 C161.5 486.2 186.5 488.5 209.2 481.4 C222.0 477.3 229.9 472.0 245.5 456.9 C258.3 444.6 260.1 443.1 266.0 441.2 C279.8 436.5 288.7 439.2 299.0 451.1 C330.5 487.4 358.3 504.8 393.0 510.1 C409.0 512.5 426.1 512.5 440.7 510.0 Z" fill="#FFFFFF"/>
+      <circle cx="305" cy="329" r="38" fill="#171B2E"/>
+      <circle cx="531" cy="328" r="38" fill="#171B2E"/>
+      <path d="M364 392 Q418 450 472 392" fill="none" stroke="#171B2E" stroke-width="38" stroke-linecap="round"/>
     </g>
   </g>
 </svg>
