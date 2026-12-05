@@ -7,3 +7,9 @@ xcuserdata/
 DerivedData/
 Package.resolved
 __pycache__/
+
+# final-report experiment caches
+scripts/hybrid/final/*.npz
+scripts/hybrid/final/*_meta.csv
+/data/
+/weights/
