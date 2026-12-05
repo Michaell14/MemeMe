@@ -98,60 +98,81 @@ import SwiftUI
         dropView?.toolTip = button.toolTip
     }
 
-    /// A speech bubble with a wink in it (the app icon's pill eye, closed eye and smile), outlined on an 18 pt grid,
-    /// y down. Badged, a small dot sits on the bubble's top-right corner with a clear ring around it; one template
-    /// image, so the menu bar tints the bubble and the dot alike.
+    /// The app icon's "M" face (its rounded M blob, two round eyes and a smile), outlined on an 18 pt grid, y down.
+    /// Badged, a small dot sits on the M's top-right corner with a clear ring around it; one template image, so the
+    /// menu bar tints the face and the dot alike.
     private static func statusImage(badged: Bool) -> NSImage {
         let side: CGFloat = 18
-        let line: CGFloat = 1.4
+        let line: CGFloat = 1.3
         let image = NSImage(size: NSSize(width: side, height: side), flipped: true) { rect in
             NSColor.black.set()
 
-            // The bubble: corners rounded 3 pt, the tail leaving the bottom edge and curling back into the left side.
-            let left: CGFloat = 1.7, right: CGFloat = 16.3, top: CGFloat = 2.3, bottom: CGFloat = 12.6, radius: CGFloat = 3
-            let bubble = NSBezierPath()
-            bubble.move(to: NSPoint(x: left + radius, y: top))
-            bubble.appendArc(from: NSPoint(x: right, y: top), to: NSPoint(x: right, y: bottom), radius: radius)
-            bubble.appendArc(from: NSPoint(x: right, y: bottom), to: NSPoint(x: left, y: bottom), radius: radius)
-            bubble.line(to: NSPoint(x: 6.8, y: bottom))
-            bubble.curve(to: NSPoint(x: 2.4, y: 16),
-                         controlPoint1: NSPoint(x: 5.9, y: 14.1), controlPoint2: NSPoint(x: 4.4, y: 15.4))
-            bubble.curve(to: NSPoint(x: 2.5, y: 12.2),
-                         controlPoint1: NSPoint(x: 3.1, y: 14.9), controlPoint2: NSPoint(x: 3.0, y: 13.6))
-            bubble.curve(to: NSPoint(x: left, y: 9.6),
-                         controlPoint1: NSPoint(x: 1.95, y: 11.5), controlPoint2: NSPoint(x: left, y: 10.6))
-            bubble.appendArc(from: NSPoint(x: left, y: top), to: NSPoint(x: right, y: top), radius: radius)
-            bubble.close()
-            bubble.lineWidth = line
-            bubble.lineCapStyle = .round
-            bubble.lineJoinStyle = .round
-            bubble.stroke()
+            // The M: the app icon's blob scaled to 16.2 pt wide and centred, starting at the middle of its
+            // bottom edge. Each row is a curve: two control points, then the end point.
+            let start: (CGFloat, CGFloat) = (9.57, 14.36)
+            let curves: [(CGFloat, CGFloat)] = [
+                (9.99, 14.29), (10.41, 14.13), (10.86, 13.87),
+                (11.21, 13.67), (11.49, 13.44), (11.93, 12.96),
+                (12.24, 12.63), (12.37, 12.56), (12.61, 12.56),
+                (12.83, 12.55), (12.95, 12.63), (13.19, 12.91),
+                (13.49, 13.26), (13.67, 13.41), (13.96, 13.55),
+                (14.5, 13.82), (15.17, 13.85), (15.71, 13.63),
+                (16.25, 13.41), (16.73, 12.88), (16.9, 12.34),
+                (17.1, 11.7), (17.07, 11.34), (16.55, 8.63),
+                (16.42, 7.96), (16.2, 6.73), (16.08, 6.01),
+                (16, 5.53), (15.93, 5.3), (15.77, 5.03),
+                (15.61, 4.78), (15.2, 4.36), (14.98, 4.23),
+                (14.38, 3.88), (13.5, 3.85), (12.82, 4.17),
+                (12.48, 4.33), (12.51, 4.31), (11.24, 5.48),
+                (11.04, 5.66), (10.74, 5.95), (10.35, 6.32),
+                (9.89, 6.75), (9.63, 6.86), (9.33, 6.73),
+                (9.13, 6.64), (9.06, 6.56), (8.49, 5.64),
+                (7.61, 4.23), (7.5, 4.11), (6.95, 3.84),
+                (6.52, 3.63), (6.14, 3.58), (5.65, 3.66),
+                (5.01, 3.77), (4.54, 4.04), (4.15, 4.54),
+                (3.97, 4.77), (3.13, 6.43), (1.58, 9.63),
+                (1.16, 10.5), (1.11, 10.6), (1.06, 10.76),
+                (0.84, 11.4), (0.9, 12.17), (1.2, 12.69),
+                (1.34, 12.93), (1.75, 13.34), (1.99, 13.47),
+                (2.51, 13.76), (3.14, 13.82), (3.72, 13.64),
+                (4.04, 13.53), (4.24, 13.4), (4.63, 13.02),
+                (4.96, 12.71), (5, 12.67), (5.15, 12.62),
+                (5.5, 12.5), (5.73, 12.57), (5.99, 12.87),
+                (6.78, 13.79), (7.48, 14.23), (8.36, 14.36),
+                (8.77, 14.42), (9.2, 14.42), (9.57, 14.36),
+            ]
+            let blob = NSBezierPath()
+            blob.move(to: NSPoint(x: start.0, y: start.1))
+            for i in stride(from: 0, to: curves.count, by: 3) {
+                blob.curve(to: NSPoint(x: curves[i + 2].0, y: curves[i + 2].1),
+                           controlPoint1: NSPoint(x: curves[i].0, y: curves[i].1),
+                           controlPoint2: NSPoint(x: curves[i + 1].0, y: curves[i + 1].1))
+            }
+            blob.close()
+            blob.lineWidth = line
+            blob.lineCapStyle = .round
+            blob.lineJoinStyle = .round
+            blob.stroke()
 
-            // The open eye.
-            NSBezierPath(roundedRect: NSRect(x: 5.4, y: 5.0, width: 1.5, height: 2.5), xRadius: 0.75, yRadius: 0.75).fill()
-
-            // The wink: an arch.
-            let wink = NSBezierPath()
-            wink.move(to: NSPoint(x: 10.5, y: 6.6))
-            wink.curve(to: NSPoint(x: 12.9, y: 6.6),
-                       controlPoint1: NSPoint(x: 11.3, y: 5.67), controlPoint2: NSPoint(x: 12.1, y: 5.67))
-            wink.lineWidth = 1.3
-            wink.lineCapStyle = .round
-            wink.stroke()
+            // The eyes, a little higher and bigger than the app icon's so the smile clears the outline.
+            let eye: CGFloat = 1.01
+            for x: CGFloat in [6.14, 11.85] {
+                NSBezierPath(ovalIn: NSRect(x: x - eye, y: 9.05 - eye, width: eye * 2, height: eye * 2)).fill()
+            }
 
             // The smile.
             let smile = NSBezierPath()
-            smile.move(to: NSPoint(x: 5.6, y: 8.9))
-            smile.curve(to: NSPoint(x: 12.4, y: 8.9),
-                        controlPoint1: NSPoint(x: 7.87, y: 10.43), controlPoint2: NSPoint(x: 10.13, y: 10.43))
-            smile.lineWidth = 1.3
+            smile.move(to: NSPoint(x: 7.6, y: 10.62))
+            smile.curve(to: NSPoint(x: 10.38, y: 10.62),
+                        controlPoint1: NSPoint(x: 8.53, y: 11.55), controlPoint2: NSPoint(x: 9.45, y: 11.55))
+            smile.lineWidth = line
             smile.lineCapStyle = .round
             smile.stroke()
 
             if badged {
-                // Clear a ring around the dot so it doesn't merge with the bubble's corner.
-                let center = NSPoint(x: rect.maxX - 2.8, y: rect.minY + 2.8)
-                let ring: CGFloat = 3.8, dot: CGFloat = 2.6
+                // Clear a ring around the dot so it doesn't merge with the M's corner.
+                let center = NSPoint(x: rect.maxX - 2, y: rect.minY + 2)
+                let ring: CGFloat = 2.9, dot: CGFloat = 2
                 NSGraphicsContext.current?.compositingOperation = .clear
                 NSBezierPath(ovalIn: NSRect(x: center.x - ring, y: center.y - ring, width: ring * 2, height: ring * 2)).fill()
                 NSGraphicsContext.current?.compositingOperation = .sourceOver
