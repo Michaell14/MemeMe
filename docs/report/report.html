@@ -63,26 +63,26 @@
 
 <h2>2. Project title and summary</h2>
 <p><b>MemeMe: Visual Reaction Search System</b></p>
-<p>MemeMe finds a reaction meme from your face. In any chat you press ⌥M, make a face (or type), and a panel shows matching memes, GIFs and stickers. One key copies your pick. Everything that reads your face runs on your Mac.</p>
-<p>At the midterm, a CLIP + emotion hybrid raised expression match@5 from 22.8% to 32.4%. Since then we ran four more iterations:</p>
+<p>MemeMe finds reaction memes using your face. In any chat, you press ⌥M and make a face (or type). A panel shows memes, GIFs and stickers that match. One key copies your pick. Your face is read on your own Mac, never online.</p>
+<p>By the midterm, our best model (CLIP + an emotion model) found the right expression in 32.4% of its top 5 results, up from 22.8%. Since then we did four more rounds of work:</p>
 <ul>
-  <li><b>Iteration 4:</b> 12 scoring and model changes; none clearly helped. Error analysis showed that reading the user's face is the bottleneck.</li>
-  <li><b>Iteration 5:</b> offering the 3 likeliest face words for the user to tap raises match@5 from 32.9% to 38.1% (+5.1 points).</li>
-  <li><b>Iteration 6:</b> under simulated webcam conditions, dim light hurts most (−8.7 points); two small fixes win back 1–3 points.</li>
-  <li><b>Iteration 7:</b> the hybrid now ranks results in the released Mac app (33.6% match@5).</li>
+  <li><b>Iteration 4:</b> We tried 12 changes to the model. None clearly helped. We found the real problem: the model often misreads the user's face.</li>
+  <li><b>Iteration 5:</b> We show the user 3 guesses for their expression and let them tap the right one. This raises the score from 32.9% to 38.1%.</li>
+  <li><b>Iteration 6:</b> We tested blurry, small and dark images, like a real webcam. Dark lighting hurts most. Two small fixes help a little.</li>
+  <li><b>Iteration 7:</b> The model now runs in the released Mac app and scores 33.6%.</li>
 </ul>
 
 <h2>3. Problem definition and target audience</h2>
-<p><b>Problem.</b> Finding a reaction image means guessing a keyword ("shocked", "side eye") and scrolling. That works badly for expressions that are easy to make but hard to name. We turn the expression you make into a ranked set of reaction images, live.</p>
+<p><b>Problem.</b> To find a reaction image today, you have to guess the right word ("shocked", "side eye") and scroll. That is hard when a feeling is easy to show but hard to name. MemeMe lets you just make the face instead.</p>
 <ul>
-  <li><b>Input:</b> a webcam frame (or typed words). <b>Output:</b> a ranked grid of memes, GIFs and stickers.</li>
-  <li><b>Metric:</b> expression match@5, the share of the top 5 memes whose label matches the face's emotion (random: 11.1%).</li>
-  <li><b>Constraints:</b> runs on a laptop, frames never leave the Mac, under 50 ms per frame.</li>
+  <li><b>Input:</b> a webcam picture of your face (or typed words). <b>Output:</b> a grid of matching memes, GIFs and stickers.</li>
+  <li><b>Metric:</b> <i>match@5</i>: out of the top 5 memes shown, how many show the same emotion as your face. Random guessing gets 11.1%.</li>
+  <li><b>Constraints:</b> it must run on a laptop, keep camera images on the Mac, and feel instant.</li>
 </ul>
-<p><b>Target audience.</b> People who send many reaction images in group chats, starting with Mac users of Messages, Slack and Discord.</p>
+<p><b>Target audience.</b> People who send lots of reaction images in group chats, starting with Mac users of Messages, Slack and Discord.</p>
 
 <h2>4. Solution and pipeline</h2>
-<p>MemeMe is a Swift menu-bar app. Apple Vision finds the face, and two Core ML models score each meme: OpenCLIP ViT-B/32 for visual similarity and HSEmotion EfficientNet-B0 for expression (score = 0.8·visual + 0.2·expression).</p>
+<p>MemeMe is a Mac menu-bar app. Apple Vision finds your face. Then two models compare you to each meme: CLIP checks how similar the pictures look, and HSEmotion checks if the emotions match. The final score is 80% looks + 20% emotion.</p>
 <figure>
 <svg class="pipe" viewBox="0 0 660 286" width="100%" xmlns="http://www.w3.org/2000/svg">
   <defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#333"/></marker></defs>
@@ -130,107 +130,107 @@
 </figure>
 
 <h2>5. Baseline results</h2>
-<p>Our baseline is pretrained CLIP ViT-B/32 with cosine search, top 5. To compare methods we built a labeled benchmark: 209 meme templates labeled by expression and 225 labeled face photos across 7 emotions, split into dev (112, for tuning) and test (113, reported).</p>
+<p>Our baseline uses CLIP alone: it returns the 5 memes that look most like your photo. To test models fairly, we built a test set: 209 memes labeled by emotion, and 225 face photos showing 7 emotions. We tuned on 112 of the faces and report results on the other 113.</p>
 <table>
   <tr><th>Method</th><th class="n">Expression match@5</th><th class="n">95% CI</th><th class="n">Search time</th></tr>
   <tr><td>Random guess</td><td class="n">11.1%</td><td class="n">–</td><td class="n">–</td></tr>
   <tr><td>CLIP B/32 (baseline)</td><td class="n">22.8%</td><td class="n">18.9–27.1%</td><td class="n">0.09 s</td></tr>
-  <tr><td>Hybrid: CLIP B/32 + emotion (midterm)</td><td class="n">32.4%</td><td class="n">26.9–38.6%</td><td class="n">0.25 s</td></tr>
-  <tr class="hl"><td>Same hybrid, re-run (reference for Iterations 4–6)</td><td class="n">32.9%</td><td class="n">27.6–38.2%</td><td class="n">0.21 s</td></tr>
+  <tr><td>CLIP + emotion model (midterm)</td><td class="n">32.4%</td><td class="n">26.9–38.6%</td><td class="n">0.25 s</td></tr>
+  <tr class="hl"><td>Same model, re-run (used to compare Iterations 4–6)</td><td class="n">32.9%</td><td class="n">27.6–38.2%</td><td class="n">0.21 s</td></tr>
 </table>
 
 <h2 class="pb">6. Development iterations</h2>
-<p>Midterm recap: Iteration 1 benchmarked 8 methods and chose the CLIP B/32 + emotion hybrid; Iterations 2–3 designed the app. The midterm left three questions: can we fix the weak classes (disgust, fear), how should the app handle a wrong face reading, and does the model hold up on webcam frames?</p>
+<p>At the midterm, Iteration 1 compared 8 methods and picked CLIP + emotion. Iterations 2–3 designed the app. Three questions were left: Can we fix the emotions the model gets wrong (disgust, fear)? What should happen when it misreads a face? Does it still work with a real webcam?</p>
 
 <h3>Iteration 4: Fixing disgust and fear</h3>
-<p><b>Goal.</b> Disgust faces got 3.5% match@5 and fear 9.1%, against 67% for happy faces.</p>
-<p><b>What we tried.</b> Six scoring changes (e.g. other similarity measures, rank fusion, mirrored faces) and six emotion models or ensembles. All tuned on dev, reported on test.</p>
+<p><b>Goal.</b> The model did badly on disgust (3.5%) and fear (9.1%), but well on happy faces (67%).</p>
+<p><b>What we tried.</b> Six changes to how we combine the scores, and six different emotion models.</p>
 <figure>
 <img src="figures/fig_it4.svg" style="width:88%">
-<figcaption>Figure 2. Change in match@5 against the midterm hybrid (32.9%), with 95% intervals. None is clearly above zero.</figcaption>
+<figcaption>Figure 2. How much each change helped or hurt. The lines show the uncertainty; none is clearly better.</figcaption>
 </figure>
 <table>
-  <tr><th>Change</th><th class="n">Match@5</th><th class="n">Change [95% CI]</th><th class="n">Disgust</th><th class="n">Fear</th></tr>
-  <tr class="hl"><td>Midterm hybrid</td><td class="n">32.9%</td><td class="n">–</td><td class="n">3.5%</td><td class="n">9.1%</td></tr>
-  <tr><td>Best model: ensemble B0 + B2</td><td class="n">34.3%</td><td class="n">+1.4 [−1.1, +3.9]</td><td class="n">7.1%</td><td class="n">12.7%</td></tr>
-  <tr><td>Best scoring: face + mirrored face</td><td class="n">33.1%</td><td class="n">+0.2 [−1.4, +1.8]</td><td class="n">4.7%</td><td class="n">9.1%</td></tr>
+  <tr><th>Change</th><th class="n">Match@5</th><th class="n">Change (likely range)</th><th class="n">Disgust</th><th class="n">Fear</th></tr>
+  <tr class="hl"><td>Midterm model</td><td class="n">32.9%</td><td class="n">–</td><td class="n">3.5%</td><td class="n">9.1%</td></tr>
+  <tr><td>Best new model (two models combined)</td><td class="n">34.3%</td><td class="n">+1.4 [−1.1, +3.9]</td><td class="n">7.1%</td><td class="n">12.7%</td></tr>
+  <tr><td>Best scoring change (add a mirrored face)</td><td class="n">33.1%</td><td class="n">+0.2 [−1.4, +1.8]</td><td class="n">4.7%</td><td class="n">9.1%</td></tr>
 </table>
-<p><b>Where the error comes from.</b> We replaced the model's reading with the true labels, one side at a time:</p>
+<p><b>Where the mistakes come from.</b> We swapped in the correct answers, first for the memes, then for the faces:</p>
 <div class="two">
 <div>
 <table>
   <tr><th>Expression reading</th><th class="n">Match@5</th><th class="n">Change</th></tr>
-  <tr><td>Model on both sides</td><td class="n">32.9%</td><td class="n">–</td></tr>
-  <tr><td>True meme labels</td><td class="n">34.5%</td><td class="n">+1.6</td></tr>
-  <tr><td>True face labels</td><td class="n">43.2%</td><td class="n">+10.3</td></tr>
+  <tr><td>Model reads both</td><td class="n">32.9%</td><td class="n">–</td></tr>
+  <tr><td>Correct meme labels</td><td class="n">34.5%</td><td class="n">+1.6</td></tr>
+  <tr><td>Correct face labels</td><td class="n">43.2%</td><td class="n">+10.3</td></tr>
 </table>
-<p>The emotion model reads only 47% of faces correctly, and only 3 of 34 disgust faces as disgust (Figure 3).</p>
+<p>Fixing the faces helps much more. The model reads only 47% of faces correctly, and only 3 of 34 disgust faces (Figure 3).</p>
 </div>
 <figure style="flex:0 0 40%; margin-top:0">
 <img src="figures/fig_confusion.svg" style="width:100%">
-<figcaption>Figure 3. How the emotion model reads the benchmark faces.</figcaption>
+<figcaption>Figure 3. What the model guesses for each true emotion.</figcaption>
 </figure>
 </div>
-<div class="callout"><b>Decision.</b> Keep the midterm model: the ensemble's gain is within the noise and it is 2.5× slower. Better meme labels add at most 1.6 points, so we focused on the face side.</div>
+<div class="callout"><b>Decision.</b> Keep the midterm model. The best new model was not clearly better and was 2.5× slower. Since faces are the problem, we focused on them next.</div>
 
-<h3>Iteration 5: Let the user fix the reading</h3>
-<p><b>Idea.</b> The person making the face knows what they meant. Under the face tag, offer the <i>k</i> likeliest face words; a tap makes that reading certain and re-scores.</p>
-<p><b>Setup.</b> Simulated on the benchmark: if the true emotion is among the top <i>k</i>, the expression reading becomes that emotion. This is an upper bound (it assumes users always tap correctly).</p>
+<h3>Iteration 5: Let the user correct the model</h3>
+<p><b>Idea.</b> The user knows what face they meant. So we show the model's top few guesses ("shocked", "scared"…), and the user taps the right one.</p>
+<p><b>Setup.</b> We simulated this on our test set, assuming users always tap the right word when it is shown. So these numbers are a best case.</p>
 <table>
-  <tr><th>Words offered</th><th class="n">Fixable faces</th><th class="n">Match@5</th><th class="n">Change [95% CI]</th></tr>
+  <tr><th>Words offered</th><th class="n">Right word shown</th><th class="n">Match@5</th><th class="n">Change (likely range)</th></tr>
   <tr><td>None (midterm)</td><td class="n">–</td><td class="n">32.9%</td><td class="n">–</td></tr>
   <tr><td>1</td><td class="n">49%</td><td class="n">33.8%</td><td class="n">+0.9 [−1.6, +3.4]</td></tr>
   <tr><td>2</td><td class="n">65%</td><td class="n">35.6%</td><td class="n">+2.7 [−0.7, +6.2]</td></tr>
   <tr class="hl"><td>3</td><td class="n">77%</td><td class="n">38.1%</td><td class="n">+5.1 [+1.1, +9.6]</td></tr>
   <tr><td>4</td><td class="n">83%</td><td class="n">39.3%</td><td class="n">+6.4 [+2.1, +10.8]</td></tr>
 </table>
-<p><b>Findings.</b> Three words beat every model change and are the first gain clearly above the noise (dev agrees: 32.3% → 38.2%). A fourth word adds little. Disgust barely improves (3.5% → 5.9%), since only 10 of 209 memes show it.</p>
-<div class="callout"><b>Decision.</b> Offer the 3 likeliest words as chips under the face tag.</div>
+<p><b>Findings.</b> Three words helped more than any model change, and it is the first clear improvement. A fourth word adds little. Disgust still does badly, because only 10 of our 209 memes show disgust.</p>
+<div class="callout"><b>Decision.</b> Show 3 word buttons under the face in the app.</div>
 
 <h3 class="pb">Iteration 6: Does it hold up on a webcam?</h3>
-<p><b>Goal.</b> The benchmark uses clean, cropped photos; the app sees webcam frames. We altered the 225 query photos in ways a laptop camera does (Figure 4) and re-ran the test.</p>
+<p><b>Goal.</b> Our test photos are clean and close-up, but real webcam images are not. We changed the photos to look like webcam images (Figure 4) and tested again.</p>
 <figure>
 <img src="figures/conditions.jpg" style="width:100%">
-<figcaption>Figure 4. Test conditions: clean, blur, low-res, JPEG, dim light, dim after brightening, wide webcam frame, and wide frame in dim light.</figcaption>
+<figcaption>Figure 4. The test images: clean, blurry, small, compressed, dark, dark after our fix, wide webcam shot, and wide shot in the dark.</figcaption>
 </figure>
-<p><b>Two fixes</b> (tuned on dev): <b>brighten dark frames</b> (only when median brightness &lt; 0.25), and <b>use the face crop in wide frames</b> for the CLIP score.</p>
+<p><b>Two fixes:</b> brighten images that are too dark, and in wide shots compare only the face, not the whole room.</p>
 <figure>
 <img src="figures/fig_it6.svg" style="width:90%">
-<figcaption>Figure 5. Match@5 on the test faces under each condition.</figcaption>
+<figcaption>Figure 5. How well each method does on each kind of image.</figcaption>
 </figure>
 <table>
-  <tr><th>Condition</th><th class="n">CLIP B/32</th><th class="n">Midterm hybrid</th><th class="n">+ both fixes</th><th class="n">Change [95% CI]</th></tr>
+  <tr><th>Condition</th><th class="n">CLIP only</th><th class="n">Midterm model</th><th class="n">+ both fixes</th><th class="n">Change (likely range)</th></tr>
   <tr><td>Clean</td><td class="n">22.3%</td><td class="n">32.9%</td><td class="n">33.1%</td><td class="n">+0.2 [0.0, +0.5]</td></tr>
   <tr><td>Blur</td><td class="n">21.1%</td><td class="n">29.9%</td><td class="n">30.1%</td><td class="n">+0.2 [0.0, +0.5]</td></tr>
-  <tr><td>Low-res</td><td class="n">23.9%</td><td class="n">32.4%</td><td class="n">32.4%</td><td class="n">0.0</td></tr>
-  <tr><td>JPEG q12</td><td class="n">23.7%</td><td class="n">29.9%</td><td class="n">30.1%</td><td class="n">+0.2 [0.0, +0.5]</td></tr>
-  <tr><td>Webcam frame</td><td class="n">20.4%</td><td class="n">29.2%</td><td class="n">30.3%</td><td class="n">+1.1 [−1.1, +3.4]</td></tr>
-  <tr><td>Dim light</td><td class="n">19.3%</td><td class="n">24.2%</td><td class="n">27.1%</td><td class="n">+2.8 [−0.4, +6.0]</td></tr>
-  <tr><td>Frame + dim</td><td class="n">18.9%</td><td class="n">23.2%</td><td class="n">25.5%</td><td class="n">+2.3 [−0.7, +5.3]</td></tr>
+  <tr><td>Small</td><td class="n">23.9%</td><td class="n">32.4%</td><td class="n">32.4%</td><td class="n">0.0</td></tr>
+  <tr><td>Compressed</td><td class="n">23.7%</td><td class="n">29.9%</td><td class="n">30.1%</td><td class="n">+0.2 [0.0, +0.5]</td></tr>
+  <tr><td>Wide shot</td><td class="n">20.4%</td><td class="n">29.2%</td><td class="n">30.3%</td><td class="n">+1.1 [−1.1, +3.4]</td></tr>
+  <tr><td>Dark</td><td class="n">19.3%</td><td class="n">24.2%</td><td class="n">27.1%</td><td class="n">+2.8 [−0.4, +6.0]</td></tr>
+  <tr><td>Wide + dark</td><td class="n">18.9%</td><td class="n">23.2%</td><td class="n">25.5%</td><td class="n">+2.3 [−0.7, +5.3]</td></tr>
 </table>
-<p><b>Findings.</b> Light matters more than resolution: dim light costs 8.7 points and the face detector misses 31 faces instead of 3. The hybrid beats CLIP alone in every condition. The fixes recover 1–3 points where they apply and change nothing elsewhere.</p>
-<div class="callout"><b>Decision.</b> Both fixes are cheap, so we will port them to the app and validate them with real webcam frames.</div>
+<p><b>Findings.</b> Lighting matters most. Dark images lower the score by 8.7 points, and the app misses 31 faces instead of 3. Blur and small images matter much less. Our model still beats CLIP alone in every case. The fixes help a little on dark and wide images.</p>
+<div class="callout"><b>Decision.</b> Both fixes are simple, so we will add them to the app and test them with real webcams.</div>
 
-<h3>Iteration 7: Shipping the model in the app</h3>
+<h3>Iteration 7: Putting the model in the app</h3>
 <table>
   <tr><th style="width:28%">Change</th><th>Result</th></tr>
-  <tr><td>Hybrid ranks results in the Mac app</td><td>33.6% match@5 in the app, against 19.5% for the old face-geometry rules. CI checks on every push that the Swift app matches the Python benchmark.</td></tr>
-  <tr><td>Routing</td><td>Sending face details (wink, tongue out) to the old rules cost 3.2 points, so only clear poses go there now.</td></tr>
-  <tr><td>Smaller build</td><td>Download 4.87 → 2.88 MB (−41%).</td></tr>
+  <tr><td>Model runs in the Mac app</td><td>Scores 33.6% in the app, up from 19.5% with our old hand-written rules. An automatic test checks that the app gives the same results as our research code.</td></tr>
+  <tr><td>Old rules only for poses</td><td>The old rules did worse on winks and tongue-outs (−3.2 points), so the new model handles those too.</td></tr>
+  <tr><td>Smaller build</td><td>The download is 41% smaller (2.9 MB).</td></tr>
 </table>
 <figure>
 <img src="figures/app_search.jpg" style="width:55%">
-<figcaption>Figure 6. The released app: the face becomes a search tag, and the grid fills with matches.</figcaption>
+<figcaption>Figure 6. The released app: your face becomes a search word, and matching memes appear.</figcaption>
 </figure>
 
 <h3>Summary of iterations</h3>
 <table>
   <tr><th>Iteration</th><th>Question</th><th class="n">Match@5 (test)</th><th>Status</th></tr>
-  <tr><td>Baseline</td><td>Pretrained CLIP B/32</td><td class="n">22.8%</td><td>Replaced</td></tr>
+  <tr><td>Baseline</td><td>CLIP only</td><td class="n">22.8%</td><td>Replaced</td></tr>
   <tr><td>1 (midterm)</td><td>Which model matches expressions?</td><td class="n">32.4%</td><td>Shipped</td></tr>
-  <tr><td>4</td><td>Can scoring or a new model fix weak classes?</td><td class="n">no clear gain</td><td>No change</td></tr>
-  <tr><td>5</td><td>Can the user fix a wrong reading?</td><td class="n">38.1% (+5.1)</td><td>Next</td></tr>
-  <tr><td>6</td><td>Does it survive webcam conditions?</td><td class="n">dim: 24.2 → 27.1%</td><td>Next</td></tr>
+  <tr><td>4</td><td>Can a better model fix weak emotions?</td><td class="n">no clear gain</td><td>No change</td></tr>
+  <tr><td>5</td><td>Can the user correct the model?</td><td class="n">38.1% (+5.1)</td><td>Next</td></tr>
+  <tr><td>6</td><td>Does it work with webcam images?</td><td class="n">dark: 24.2 → 27.1%</td><td>Next</td></tr>
   <tr><td>7</td><td>Does it work in the app?</td><td class="n">33.6%</td><td>Shipped</td></tr>
 </table>
 
@@ -239,7 +239,7 @@
   <tr><th>Milestone</th><th>Due</th><th>Lead</th><th>Status</th></tr>
   <tr><td>Proposal and baseline</td><td>Oct</td><td>Team</td><td>Done</td></tr>
   <tr><td>Midterm report (Iterations 1–3)</td><td>Nov 20</td><td>Jayme Chen</td><td>Done</td></tr>
-  <tr><td>Hybrid model in the Mac app</td><td>Nov 20</td><td>Michael Li</td><td>Done</td></tr>
+  <tr><td>Model added to the Mac app</td><td>Nov 20</td><td>Michael Li</td><td>Done</td></tr>
   <tr><td>Speed and download size</td><td>Nov 25</td><td>Naishu Vytla</td><td>Done</td></tr>
   <tr><td>More disgust / fear memes</td><td>Nov 25</td><td>Sam Park</td><td>Dropped after Iteration 4</td></tr>
   <tr><td>Iterations 4–6</td><td>Dec 5</td><td>Team</td><td>Done</td></tr>
@@ -256,19 +256,19 @@
 
 <h2>8. Future work</h2>
 <ol>
-  <li><b>Ship the suggested words</b> (Iteration 5) and measure how often users tap one.</li>
-  <li><b>Port the webcam fixes</b> (Iteration 6) to the app, and add a "too dark" hint.</li>
-  <li><b>User test with real webcams</b>: 5+ people making the 7 expressions on their own Macs.</li>
-  <li><b>A better face reader</b>: per-user calibration or fine-tuning on webcam data; more disgust memes.</li>
+  <li><b>Add the word buttons</b> (Iteration 5) and see how often people use them.</li>
+  <li><b>Add the webcam fixes</b> (Iteration 6), and warn users when it is too dark.</li>
+  <li><b>Test with real users</b>: 5+ people making faces on their own Macs.</li>
+  <li><b>Read faces better</b>: adjust to each user, or train on webcam images. Add more disgust memes.</li>
 </ol>
 
 <h2>9. Lessons learned</h2>
 <ul>
-  <li><b>Find the bottleneck before optimizing.</b> A quick oracle test showed the face reading, not the scoring, was the problem.</li>
-  <li><b>Bigger models were not better.</b> Bigger CLIP and emotion models both did worse on our task.</li>
-  <li><b>A little UI can beat a lot of modeling.</b> Three tappable words gained more than twelve model changes.</li>
-  <li><b>Test in the conditions of use.</b> Light mattered far more than resolution.</li>
-  <li><b>Report uncertainty.</b> With 113 test faces, intervals are about ±5 points, so most single "wins" were noise.</li>
+  <li><b>Find the bottleneck before optimizing.</b> A quick test with correct answers showed us the real problem was reading faces.</li>
+  <li><b>Bigger models were not better.</b> Larger versions of both models did worse on our task.</li>
+  <li><b>A little UI can beat a lot of modeling.</b> Three word buttons helped more than twelve model changes.</li>
+  <li><b>Test in the conditions of use.</b> Lighting mattered far more than image size.</li>
+  <li><b>Be careful with small tests.</b> With only 113 test faces, most small "wins" were just luck.</li>
 </ul>
 
 </body>
