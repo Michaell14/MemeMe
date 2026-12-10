@@ -37,12 +37,19 @@
   .pipe .t { padding: 5px 7px; }
   .pipe b { font-size: 7.8pt; display: block; margin-bottom: 2px; }
   .pipe .lab { font-size: 7pt; fill: #333; }
+  .ph { background: #fff3b0; padding: 0 3pt; font-weight: bold; }
+  table.links td:first-child { width: 24%; font-weight: bold; }
 </style>
 </head>
 <body>
 
 <h1>MemeMe: Final Project Report</h1>
 <div class="group">Group 50</div>
+<table class="links">
+  <tr><td>Demo video</td><td><span class="ph">[DEMO VIDEO LINK]</span></td></tr>
+  <tr><td>GitHub repository</td><td><span class="ph">[GITHUB LINK]</span></td></tr>
+  <tr><td>Slides</td><td><span class="ph">[SLIDES LINK]</span></td></tr>
+</table>
 
 <h2>1. Group information</h2>
 <table>
@@ -61,7 +68,7 @@
   <li><b>Iteration 4 (fix the weak classes):</b> 12 changes to the scoring and the emotion model. None beat the midterm hybrid by a clear margin. An error analysis showed why: reading the user's face is the bottleneck. A perfect face reading would add 10.3 points; perfect meme labels only 1.6.</li>
   <li><b>Iteration 5 (let the person fix the reading):</b> If the app offers the 3 most likely face words and the person taps the right one, match@5 rises from 32.9% to 38.1% (+5.1 points, 95% CI +1.1 to +9.6). This is the only change that beat the midterm hybrid by more than the noise.</li>
   <li><b>Iteration 6 (webcam conditions):</b> We re-ran the test under blur, low resolution, JPEG artifacts, a wide webcam frame and dim light. Dim light hurts most (−8.7 points). Brightening dark frames and using the face crop in wide frames win back 1 to 3 points.</li>
-  <li><b>Iteration 7 (ship the app):</b> The hybrid now ranks results in the released Mac app, which has had 62 releases. Since the midterm we made the download 41% smaller (2.9 MB) and added stickers you make yourself. We also changed the app in response to feedback after release.</li>
+  <li><b>Iteration 7 (ship the app):</b> The hybrid now ranks results in the released Mac app, which has had 63 releases. Since the midterm we made the download 41% smaller (2.9 MB) and added stickers you make yourself. We also changed the app in response to feedback after release.</li>
 </ul>
 
 <h2>3. Problem definition and target audience</h2>
@@ -257,7 +264,7 @@
 
 <!-- ======================= ITERATION 7 ======================= -->
 <h3 class="pb">Iteration 7: From prototype to a shipped app</h3>
-<p>In parallel, we turned hi-fi v2 into the released app. Each change was a pull request that CI built and tested; merging one released the app automatically. Over the project we merged 39 pull requests and published 62 releases (v1.0-11 on Oct 27 to v1.0-178 on Dec 2).</p>
+<p>In parallel, we turned hi-fi v2 into the released app. Each change was a pull request that CI built and tested; merging one released the app automatically. Over the project we merged 39 pull requests and published 63 releases (v1.0-11 on Oct 27 to v1.0-181 on Dec 5).</p>
 <figure>
 <img src="figures/app_search.jpg" style="width:62%">
 <figcaption>Figure 7. The released app. Your face becomes a tag ("unimpressed") that you can refine by typing, the meters show what the model reads, and the grid fills with matches.</figcaption>
@@ -284,7 +291,7 @@
   <tr><td>4</td><td>Can scoring or a new model fix disgust and fear?</td><td class="n">32.9% (no change kept)</td><td>No change</td></tr>
   <tr><td>5</td><td>Can the person fix a wrong reading?</td><td class="n">38.1% (+5.1)</td><td>Next</td></tr>
   <tr><td>6</td><td>Does it survive webcam conditions?</td><td class="n">dim 24.2 → 27.1%</td><td>Next</td></tr>
-  <tr><td>7</td><td>Can people use it every day?</td><td class="n">–</td><td>Yes, 62 releases</td></tr>
+  <tr><td>7</td><td>Can people use it every day?</td><td class="n">–</td><td>Yes, 63 releases</td></tr>
 </table>
 
 <h2>7. Timeline, milestones and member duties</h2>
@@ -300,7 +307,7 @@
   <tr><td>More disgust / fear memes; second labeler</td><td>Nov 25</td><td>Sam Park</td><td>Dropped after Iteration 4 (≤ 1.6 points possible)</td></tr>
   <tr><td>Iterations 4–6: scoring and model study, suggested words, webcam conditions</td><td>Dec 5</td><td>Team</td><td>Done</td></tr>
   <tr><td>User test round 2 (5+ people, real webcams)</td><td>Dec 3</td><td>Sam Park</td><td>Moved to Future work</td></tr>
-  <tr><td>Final Project Demo Day</td><td>Dec 6, 12–5 PM</td><td>Jayme Chen</td><td>Next</td></tr>
+  <tr><td>Final Project Demo Day</td><td>Dec 6, 12–5 PM</td><td>Jayme Chen</td><td>Done</td></tr>
   <tr><td>Final report, demo video and code</td><td>Dec 10</td><td>Jayme Chen</td><td>This report</td></tr>
 </table>
 <h3>Member responsibilities</h3>
@@ -335,11 +342,12 @@
 <h2>Supporting materials</h2>
 <table>
   <tr><th style="width:24%">Item</th><th>Where</th></tr>
-  <tr><td>Project code</td><td>github.com/Michaell14/MemeMe (Swift app, CI, release scripts). The README covers building, the models and privacy.</td></tr>
-  <tr><td>App download</td><td>github.com/Michaell14/MemeMe/releases/latest (MemeMe.dmg, signed and notarized; macOS 14+).</td></tr>
+  <tr><td>Project code</td><td><span class="ph">[GITHUB LINK]</span> (Swift app, CI, release scripts). The README covers building, the models and privacy.</td></tr>
+  <tr><td>App download</td><td>The repository's latest release (MemeMe.dmg, signed and notarized; macOS 14+).</td></tr>
   <tr><td>Benchmark (Iterations 1, 4–6)</td><td><code>scripts/hybrid/</code>: data fetcher, Python reference, model converter. <code>scripts/hybrid/final/</code>: this report's experiments (<code>feats.py</code>, <code>lib.py</code>, <code>final_results.py</code>, <code>charts.py</code>) and every number in <code>results.json</code>.</td></tr>
   <tr><td>Design docs</td><td><code>docs/DESIGN.md</code> (product spec) and <code>docs/ARCHITECTURE.md</code> (code structure).</td></tr>
-  <tr><td>Demo video</td><td>Submitted with this report.</td></tr>
+  <tr><td>Demo video</td><td><span class="ph">[DEMO VIDEO LINK]</span></td></tr>
+  <tr><td>Slides</td><td><span class="ph">[SLIDES LINK]</span></td></tr>
 </table>
 <p class="small">Reproduce Iterations 4–6 from the repository root (Python 3.10–3.12, about 30 minutes on a 4-core CPU): <code>python scripts/hybrid/fetch_benchmark_data.py --out data</code>, <code>python scripts/hybrid/final/feats.py --data data --weights weights</code>, then <code>final_results.py</code> and <code>charts.py</code> in the same folder. Details in <code>scripts/hybrid/final/README.md</code>. Model weights are downloaded and checked against pinned hashes. HSEmotion weights are for research use only (see LICENSES.md).</p>
 
