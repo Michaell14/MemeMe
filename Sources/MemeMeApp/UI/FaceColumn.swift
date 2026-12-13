@@ -3,10 +3,8 @@ import MemeMeCore
 import SwiftUI
 
 /// The camera's column, beside the grid while face search is on (⌘F) or an image is searched with: your face, live, in a
-/// circle, its parts glowing by how much they count (the part the search leans on in the signal color); a click on a
-/// part leans the search on it. Under it the word the search goes by and what it was read from, else the hint; then a
-/// meter for each part, which leans on it too. While the face editor is open the mirror dims and the hint offers
-/// "Back to your face".
+/// circle, its parts glowing by how much they count. Under it the word the search goes by and what it was read from,
+/// else the hint; then a meter for each part.
 struct FaceColumn: View {
     @ObservedObject var model: AppModel
 
@@ -26,7 +24,7 @@ struct FaceColumn: View {
             mirror
                 .padding(.top, 16)
             if let readout = model.readout {
-                ReadoutCaption(readout: readout, detail: leanCaption)
+                ReadoutCaption(readout: readout)
             } else {
                 hint
             }
@@ -38,18 +36,13 @@ struct FaceColumn: View {
         .frame(width: Theme.faceColumnWidth - Theme.gridPadding, alignment: .top)
     }
 
-    /// Under the word: which part the search leans on, if one.
-    private var leanCaption: String? {
-        model.leanRegion.map { "Leaning on your \($0.rawValue). Click again to undo." }
-    }
-
     private var showsMeters: Bool {
         model.mode == .live && !model.mirrorWeights.isEmpty
     }
 
     // MARK: Meters
 
-    /// Brows, eyes and mouth, each with how much it counts (five steps); a click leans the search on it.
+    /// Brows, eyes and mouth, each with how much it counts (five steps).
     private var meters: some View {
         VStack(spacing: 2) {
             ForEach(FaceRegion.allCases, id: \.self) { region in
@@ -60,37 +53,24 @@ struct FaceColumn: View {
     }
 
     private func meterRow(_ region: FaceRegion) -> some View {
-        let leaned = model.leanRegion == region
         let level = PartMeter.level(of: model.mirrorWeights[region] ?? 0)
-        return Button {
-            model.leanOn(region)
-        } label: {
-            HStack {
-                Text(verbatim: region.rawValue.capitalized)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(leaned ? Theme.text : Theme.softTitle)
-                Spacer(minLength: 8)
-                HStack(spacing: 3) {
-                    ForEach(0..<5, id: \.self) { step in
-                        RoundedRectangle(cornerRadius: 2.5, style: .continuous)
-                            .fill(step < level ? (leaned ? Theme.accent : Theme.text) : Theme.line)
-                            .frame(width: 15, height: 5)
-                    }
+        return HStack {
+            Text(verbatim: region.rawValue.capitalized)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundColor(Theme.softTitle)
+            Spacer(minLength: 8)
+            HStack(spacing: 3) {
+                ForEach(0..<5, id: \.self) { step in
+                    RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                        .fill(step < level ? Theme.text : Theme.line)
+                        .frame(width: 15, height: 5)
                 }
             }
-            .padding(.horizontal, 8)
-            .frame(height: 24)
-            .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(leaned ? Theme.glassFillStrong : Color.clear)
-            )
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .disabled(!model.showsFaceResults)
-        .help(leaned ? "Stop leaning on your \(region.rawValue)" : "Lean the search on your \(region.rawValue)")
-        .accessibilityLabel(Text(verbatim: "\(region.rawValue.capitalized), \(level) of 5"
-            + (leaned ? ", leaned on" : "")))
+        .padding(.horizontal, 8)
+        .frame(height: 24)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: "\(region.rawValue.capitalized), \(level) of 5"))
     }
 
     // MARK: Mirror
@@ -158,11 +138,10 @@ struct FaceColumn: View {
     private var mirrorContent: some View {
         switch model.mode {
         case .live:
-            LiveMirror(camera: model.camera, weights: model.mirrorWeights, highlighted: model.leanRegion,
-                       onRegionClick: model.showsFaceResults ? { model.leanOn($0) } : nil)
+            LiveMirror(camera: model.camera, weights: model.mirrorWeights)
         case .text:
             if model.showsFaceToken {
-                LiveMirror(camera: model.camera, weights: [:], highlighted: nil, onRegionClick: nil)
+                LiveMirror(camera: model.camera, weights: [:])
                     .opacity(0.35)
             } else {
                 MirrorSilhouette(size: size)
@@ -212,19 +191,18 @@ struct FaceColumn: View {
     }
 }
 
-/// How much a part counts, as five steps: the automatic weights run 1...3 (a part leaned on, 3), the editor's 0...5.
+/// How much a part counts, as five steps: the automatic weights run 1...3.
 enum PartMeter {
     static func level(of weight: Double) -> Int {
         guard weight > 0.05 else { return 0 }
-        return min(5, max(1, Int((weight / FaceLean.leanedWeight * 5).rounded())))
+        return min(5, max(1, Int((weight / 3 * 5).rounded())))
     }
 }
 
 /// The word the search goes by, under the mirror, and what it was read from ("your face", "your pose", "face and
-/// pose"), then `detail`. Sparkles when the on-device model named a pose with no word of its own.
+/// pose"). Sparkles when the on-device model named a pose with no word of its own.
 private struct ReadoutCaption: View {
     let readout: MoodReadout
-    var detail: String?
 
     var body: some View {
         VStack(spacing: 3) {
@@ -241,18 +219,10 @@ private struct ReadoutCaption: View {
                     .lineLimit(1)
             }
             .foregroundColor(Theme.mutedText)
-            if let detail {
-                Text(verbatim: detail)
-                    .font(.system(size: 11))
-                    .foregroundColor(Theme.mutedText)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 2)
-            }
         }
         .frame(width: 180)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: "Searching \(readout.word), read from \(caption)" + (detail.map { ". \($0)" } ?? "")))
+        .accessibilityLabel(Text(verbatim: "Searching \(readout.word), read from \(caption)"))
     }
 
     private var symbolName: String {
@@ -271,27 +241,19 @@ private struct ReadoutCaption: View {
 
 // MARK: - Mirror contents
 
-/// The live camera, its parts glowing by `weights` (`highlighted` in the signal color). Observes the camera so the glows
-/// follow the face. A click on a glowing part calls `onRegionClick`.
+/// The live camera, its parts glowing by `weights`. Observes the camera so the glows follow the face.
 private struct LiveMirror: View {
     @ObservedObject var camera: CameraController
     let weights: [FaceRegion: Double]
-    let highlighted: FaceRegion?
-    let onRegionClick: ((FaceRegion) -> Void)?
 
     var body: some View {
         CameraPreviewView(
             session: camera.session,
             regionRects: weights.isEmpty ? [:] : camera.regionRects,
-            weights: weights,
-            onClick: nil,
-            onRegionClick: onRegionClick,
-            highlighted: highlighted
+            weights: weights
         )
-        .allowsHitTesting(onRegionClick != nil)
-        .accessibilityLabel(Text(verbatim: onRegionClick == nil
-            ? "Your live camera, mirrored"
-            : "Your live camera, mirrored. Click your brows, eyes or mouth to lean the search on it"))
+        .allowsHitTesting(false)
+        .accessibilityLabel(Text(verbatim: "Your live camera, mirrored"))
     }
 }
 

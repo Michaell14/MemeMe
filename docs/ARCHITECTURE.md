@@ -246,7 +246,7 @@ public struct FeatureWeights: Codable, Hashable, Sendable {
     public subscript(region: FaceRegion) -> Double { get set }
     /// m = max deviation; if m < 0.05 → all 1, else 1 + 2 * d / m per region. pose = min(0.6, 0.05 + 0.55 * poseStrength)
     public static func automatic(deviation: [FaceRegion: Double], poseStrength: Double) -> FeatureWeights
-    /// The weights for the regions given (negative and NaN → 0; 0 = the ranker leaves the region out). The pose's share stays (FaceLean).
+    /// The weights for the regions given (negative and NaN → 0; 0 = the ranker leaves the region out). The pose's share stays.
     public func overriding(_ regions: [FaceRegion: Double]) -> FeatureWeights
 }
 ```
@@ -652,20 +652,6 @@ public enum ForYouMix {                              // All Sources' first row f
 ```
 `ForYouMix.row` (binding): with `templates > 0`, `slots > 1` and at least `slots` of yours, one slot is kept for a classic meme (the last); your first `slots` minus that, in rank order; then for a sticker and then a meme missing from them, the best of that kind among `own` replaces the lowest-ranked chosen item (never the first) whose kind is chosen more than once, and the chosen are put back in rank order; classic memes (from index 0) fill the rest, up to `templates`.
 
-### FaceLean.swift
-
-```swift
-public enum FaceLean {                               // leaning the face search on one part (a click on it)
-    public static let leanedWeight: Double           // 3
-    public static let otherWeight: Double            // 0.5
-    public static func weights(_ base: FeatureWeights, leaningOn region: FaceRegion) -> FeatureWeights   // base.overriding: the part 3, the others 0.5; pose kept
-    public static func face(_ face: FaceFeatures, leaningOn region: FaceRegion, rest: FaceFeatures) -> FaceFeatures   // the part's values, rest's elsewhere (headTilt too)
-    public static func region(of cue: FaceCues.Cue) -> FaceRegion   // wink, eyeRoll → eyes; raisedBrow → brows; tongueOut, pucker, smirk → mouth
-    public static func shape(_ shape: FaceShape?, leaningOn region: FaceRegion, baseline: RestingBaseline) -> FaceShape?   // kept unless its clear cue is another part's
-    public static func sample(_ sample: ExpressionSample, leaningOn region: FaceRegion, baseline: RestingBaseline) -> ExpressionSample   // the word's sample; unchanged without a face
-}
-```
-
 ### MemeTemplateCatalog.swift
 
 ```swift
@@ -1034,7 +1020,7 @@ Requests per frame: `VNDetectFaceLandmarksRequest` (the largest face's features,
 - `EmotionAnalyzer`: `rgbImage(from: CGImage)` (sRGB, alpha dropped), `largestFaceCrop(in:)` (`VNDetectFaceRectanglesRequest`) / `largestFaceCrop(_ faces:imageWidth:imageHeight:)`, `firstFrame(of:)` (frame 0, EXIF-oriented, ≤ 4096 px), `entry(for:…)`.
 - `CameraController.setEmotionModel(_:)`: each analyzed frame with a face gets HSEmotion on the largest face's crop (the landmarks request's boxes, read straight from the pixel buffer) as `sample.emotion`. No frames are kept.
 - `EmotionIndexer` (`@MainActor`): `activate(model:index:)`, `sync(items:)` (kinds other than .web, tiers other than .skipped; newest first), `sync(templates:download:)`, `entry(for: LibraryItem / MemeTemplate)` (nil when the content hash differs), `saveNow()`. One item at a time at utility priority, waiting while `shouldDeferBackgroundWork`; saved at most every 10 s and at the end.
-- `AppModel`: `start` loads the model and index off the main actor (only with `matchingModel == .emotion`; `defaults MatchingModel` overrides the setting at launch) and deletes `hybrid-index.json`. `runExpressionSearch` takes the emotion path when `EmotionRouting.usesEmotion(tracker.query, cueHeld:)` (held: `CueHistory.isHeld` over the frames around the query; decided once per query), and the search leans on no part (`leanRegion`): at once, the word and GIPHY, your memes by `EmotionMatcher.score` with the query's own `emotion` (meme tier, at most 2 friend stickers outside My Stickers, items not yet indexed after them by `Ranker`), and the classic memes in the emotion order (then the mood table's), paged as before. Otherwise everything is as before. Index syncs: start, panel open, library changes (also with the panel closed), a sticker made (`showMadeSticker`: Clip me, Make emoji), a new Imgflip list; screen cuts at the next panel open.
+- `AppModel`: `start` loads the model and index off the main actor (only with `matchingModel == .emotion`; `defaults MatchingModel` overrides the setting at launch) and deletes `hybrid-index.json`. `runExpressionSearch` takes the emotion path when `EmotionRouting.usesEmotion(tracker.query, cueHeld:)` (held: `CueHistory.isHeld` over the frames around the query; decided once per query): at once, the word and GIPHY, your memes by `EmotionMatcher.score` with the query's own `emotion` (meme tier, at most 2 friend stickers outside My Stickers, items not yet indexed after them by `Ranker`), and the classic memes in the emotion order (then the mood table's), paged as before. Otherwise everything is as before. Index syncs: start, panel open, library changes (also with the panel closed), a sticker made (`showMadeSticker`: Clip me, Make emoji), a new Imgflip list; screen cuts at the next panel open.
 
 ### Vision/ThumbnailCache.swift
 
@@ -1149,10 +1135,9 @@ struct CameraPreviewView: NSViewRepresentable {
     let session: AVCaptureSession
     var regionRects: [FaceRegion: CGRect]   // Vision-normalized image coordinates
     var weights: [FaceRegion: Double]       // how much each part counts; empty: no glow
-    var onClick: (() -> Void)?              // a click anywhere on the mirror (unused: nil)
 }
 ```
-`AVCaptureVideoPreviewLayer` (aspect fill, mirrored via `connection.automaticallyAdjustsVideoMirroring = false; isVideoMirrored = true`). Overlays for .brows, .eyes and .mouth, mapped from Vision's normalized rects (aspect fill, mirrored), at least 24 × 14 pt, rounded fully: a weight > 0.05 glows Text white (fill 4 % + 2.5 % per weight, stroke 25 % + 15 % per weight, + 12 % while the pointer is inside a clickable mirror); ≤ 0.05 is a dashed Text 2 outline. With `onClick` the mirror shows the pointing-hand cursor and any click calls it.
+`AVCaptureVideoPreviewLayer` (aspect fill, mirrored via `connection.automaticallyAdjustsVideoMirroring = false; isVideoMirrored = true`). Overlays for .brows, .eyes and .mouth, mapped from Vision's normalized rects (aspect fill, mirrored), at least 24 × 14 pt, rounded fully: a weight > 0.05 glows Text white (fill 4 % + 2.5 % per weight, stroke 25 % + 15 % per weight); ≤ 0.05 is a dashed Text 2 outline. The mirror takes no clicks.
 
 ### Library/FolderWatcher.swift
 
@@ -1479,7 +1464,7 @@ Key handling:
 
 ```swift
 struct PanelView: View { init(model: AppModel) }                                    // the search panel per DESIGN.md
-struct FaceColumn: View { init(model: AppModel) }                                    // the camera's column while model.showsFaceColumn: the 168 pt mirror (CameraPreviewView with region clicks → model.leanOn / silhouette / image / drop well), the word or the hint, a meter per part
+struct FaceColumn: View { init(model: AppModel) }                                    // the camera's column while model.showsFaceColumn: the 168 pt mirror (CameraPreviewView / silhouette / image / drop well), the word or the hint, a meter per part
 struct PickerGrid: View { init(model: AppModel) }                                    // model.layout: its title, GIPHY's credit, the tiles in a ScrollView following model.focusedIndex
 struct PickerTile: View { init(pick: Pick, size: CGFloat, isFocused: Bool, isNew: Bool, canSave: Bool, isSaved: Bool, model: AppModel) }   // a square tile, its name and a type glyph (sticker, GIF, meme, picture) under it
 struct PoweredByGiphyMark: View                                                      // "Powered by" + GIPHY's logo
@@ -1732,7 +1717,6 @@ struct PickerLayout: Equatable {
     @Published private(set) var results: [RankedResult]        // your things for the source, best first, ≤ Theme.resultLimit (30)
     @Published private(set) var source: PickerSource            // .all each time the panel opens
     @Published private(set) var faceSearchOn: Bool              // ⌘F; false each time the panel opens
-    @Published private(set) var leanRegion: FaceRegion?         // the part the face search leans on
     @Published private(set) var menu: PanelMenu?
     @Published var menuQuery: String
     @Published private(set) var menuSelection: Int
@@ -1751,7 +1735,7 @@ struct PickerLayout: Equatable {
     @Published private(set) var isTemplatesLoading: Bool
     @Published private(set) var templatesUnavailable: Bool       // no list at all
     @Published private(set) var showsTemplateRow: Bool           // Web Discover on (set when the panel opens)
-    @Published private(set) var shownWeights: [FaceRegion: Double]   // the face search's weights (automatic, or leaning on a part) for the mirror's glow; empty without a face
+    @Published private(set) var shownWeights: [FaceRegion: Double]   // the face search's weights (automatic) for the mirror's glow; empty without a face
     @Published private(set) var hint: PanelHint
     @Published private(set) var footer: FooterState
     @Published private(set) var showSetupCard: Bool
@@ -1810,9 +1794,7 @@ struct PickerLayout: Equatable {
     func cycleSource(by offset: Int)                 // Tab, Shift-Tab
     var copyLabel: String { get }                    // "Copy " + focusedPick.copyNoun
     var showsFaceColumn: Bool { get }                // faceSearchOn, or mode image / moreLike
-    func toggleFaceSearch(); func setFaceSearch(_ on: Bool)   // on: clears text and image, enterCameraMode (asks for camera access when undecided), recent; off: camera off, lean / capture closed, mode idle (or text), GIPHY and classic memes back to reactions
-    var showsFaceResults: Bool { get }               // the grid shows the face's search
-    func leanOn(_ region: FaceRegion)                // toggles leanRegion and searches the face again
+    func toggleFaceSearch(); func setFaceSearch(_ on: Bool)   // on: clears text and image, enterCameraMode (asks for camera access when undecided), recent; off: camera off, capture closed, mode idle (or text), GIPHY and classic memes back to reactions
     func toggleMenu(_ which: PanelMenu); func closeMenu()
     var menuRows: [MenuRow] { get }                  // filtered by menuQuery (no group lines while filtering)
     func moveMenuSelection(by offset: Int); func hoverMenuRow(_ index: Int); func performMenuRow(at index: Int? = nil)
@@ -1883,8 +1865,8 @@ struct PickerLayout: Equatable {
 ```
 Other internal helpers that exist outside the contract: `StickerBatchSources` (App/StickerPopoverModel.swift) and `TileDragEvents` (UI/PanelController.swift).
 Behavior summary (details in DESIGN.md):
-- **Sources and the layout.** `results` holds your things for the source showing (`sourceItems`: the library without `.web` items, of `source.shows(TileKind(item))`, favorites only for Favorites), ranked by every search with `limit` 30 (`capsFriends: source != .myStickers` for the face). `makeLayout()` (binding): All Sources: on Recent, yours + GIPHY's page + the classic memes; for a search, `ForYouMix.row` (yours with the classic memes, `gridColumns` slots), then GIPHY's GIFs, then the rest of yours, then the rest of the classic memes; Favorites, On My Mac, My Stickers: yours; GIPHY GIFs: `giphyResults` (all 24 found); GIPHY Stickers: `stickerResults`; Classic Memes: `templateResults`. The title follows the search (`sectionTitle`). Leaning (`leanRegion`): the mood is read from `FaceLean.sample`, the weights are `FaceLean.weights(automatic, leaningOn:)`.
-- `panelWillShow`: remember previous app + bundle id; reset query state (source `.all`, face search off, no lean, no menu); mode `.idle` (the camera stays off until ⌘F: `setFaceSearch(true)` then picks `.cameraBusy`, `.prompt` (asking for access), `.cameraOff` or `.warming` as `enterCameraMode` always did); results = recent for that app (or the newest own memes), then GIPHY's reactions and the popular classic memes.
+- **Sources and the layout.** `results` holds your things for the source showing (`sourceItems`: the library without `.web` items, of `source.shows(TileKind(item))`, favorites only for Favorites), ranked by every search with `limit` 30 (`capsFriends: source != .myStickers` for the face). `makeLayout()` (binding): All Sources: on Recent, yours + GIPHY's page + the classic memes; for a search, `ForYouMix.row` (yours with the classic memes, `gridColumns` slots), then GIPHY's GIFs, then the rest of yours, then the rest of the classic memes; Favorites, On My Mac, My Stickers: yours; GIPHY GIFs: `giphyResults` (all 24 found); GIPHY Stickers: `stickerResults`; Classic Memes: `templateResults`. The title follows the search (`sectionTitle`).
+- `panelWillShow`: remember previous app + bundle id; reset query state (source `.all`, face search off, no menu); mode `.idle` (the camera stays off until ⌘F: `setFaceSearch(true)` then picks `.cameraBusy`, `.prompt` (asking for access), `.cameraOff` or `.warming` as `enterCameraMode` always did); results = recent for that app (or the newest own memes), then GIPHY's reactions and the popular classic memes.
 - `camera.onSample` → `tracker.ingest`; the mood of `tracker.candidate` (the expression being held; `MoodClassifier.mood(for:pose:shape:baseline:)` with the sample's shape, as for the query; nil for a clear gesture with no word of its own) goes through `EarlyMoodTrigger` (same mood for 0.2 s) → `web.warm(mood)`; publish `holdProgress`; on query change: mood → weights (`automatic(...)`) → `shownWeights` → your memes ranked at once (`store.items` without `.web`); the GIPHY row shows `web.cachedGIFs(for: .mood(mood))` at once, else placeholders until `await web.gifs(for:)` (its own task and generation), and the classic memes row `pickTemplates(for: .mood(mood), …)` from `templates.cachedList` at once, else after `await templates.templates()` (its own task and generation). Paging: the tracker catching a new query (or Space snapping one) runs the search with `newQuery`; when the mood is the one already showing, the rows turn instead of staying put: `giphyPage += 1` (when GIPHY's results are in and more than `giphySlots`; `giphyFound` keeps everything GIPHY gave for `giphyQuery`) and `templatePage += 1` (moods and described poses, not typed words; from the kept list). A new mood, or the rows being cleared when the panel opens, starts both at page 0; re-showing the same face (Esc, library changes, back to the face) leaves them as they are. Image and more-like searches leave both rows alone. `normalizeFocus` keeps the focus on a tile: until the user moves it, `startSlot` (`layout.rows.firstSlot`, else 0) for Recent and the face, and -1 (none) for a typed, image or more-like search that finds nothing of yours while you have memes. After the user moves it, a focus whose tile went moves to the last tile of its row, else the first tile. The search's word goes to the readout (`MoodReadout`: `.pose` for a pose word or a pose without one and no face, `.faceAndPose` for a pose without one over a face, else `.face`; none for "reaction" without a pose; a pose without a word reads as the words naming it). `newResultIDs` for ids not shown before (cleared after 600 ms). The row's first GIF and a focused GIF prefetch their full GIF. No face for 1.5 s → hint "Can’t see your face". `camera.bodyWidth` feeds a `StandingBackDetector`; while it says standing back, that hint is "Reading your pose" instead.
 - A clear gesture with no word of its own (`PoseDescription.of(query, baseline:)` not nil) is searched by words instead of the face's mood. `describedWords(for:namer:)` gives the model's kept name (`named`), else the rule's phrase, and `waits` when `poseNamer.isAvailable` and the description was never asked. Your memes are ranked at once with `.expression(sample, weights:, words: [phrase])`. Settled words are kept for the query (`describedPhrase`, by its timestamp) and go to both rows at once as `WebQuery.described(from: phrase)` (`.mood(mood)` when that is nil), the classic memes with the face's mood as `fallback` (the same words with another fallback are a new templates query, from page 0); re-showing the same query (Esc, library changes, back to the face) searches the same words and never asks again. Words that wait: the GIPHY row clears to placeholders (`awaitGiphyName`; `giphyFound` keeps what it had, so a name in the same words turns their page), the classic memes keep what they show (the face's mood's when nothing), and `describeTask` awaits `poseNamer.name(_:)` (at most `PoseNamer.timeout`). Its answer, else the rule's phrase, is used only for the same session with the panel visible, live, an expression search and the same query (`tracker.query?.timestamp`): kept in `describedPhrase`, the readout (`named` when the model named it), your memes ranked again when the words aren't the rule's phrase, both rows `.described(phrase)` with `turningPage: newQuery`; otherwise the GIPHY row shows what it had (`stopAwaitingGiphyName`). A new query, `cancelSessionTasks` and `resetForNewSession` cancel the wait (the namer still keeps its answer). The namer prewarms when the camera goes live (when `isAvailable`). A `.described` query isn't typed (`isTyped`): leaving typed words leaves it alone, and the classic memes row turns its pages like a mood's.
 - Text changes (debounced 80 ms) → text mode; camera stops if typing began within 1 s of show, otherwise `showsFaceToken = true`; naming prompt when `TextQuery.possibleName` is set, no results, and `friends.unnamedPeople` is non-empty. The typed terms (`TextQuery.parse(…).terms`: no filter words or people's names) → `WebQuery.words(from:)`: the classic memes row shows its templates at once; the GIPHY row shows GIPHY's results once typing has paused 0.6 s (any edit restarts the wait; at once when cached; while the naming prompt shows, nothing when `possibleName` isn't `MemeTemplateCatalog.isMemeWord` (mood words, mood labels, the table's search words, minus names such as "jordan" or "kermit"); a nil query leaves both rows alone). Until the user moves the focus, `normalizeFocus` keeps it on `startSlot` as the rows fill in. Empty text → back to live (restart camera if it was stopped); leaving typed words clears a GIPHY row showing them and puts the classic memes back to the popular ones (a described pose's words aren't typed and stay).

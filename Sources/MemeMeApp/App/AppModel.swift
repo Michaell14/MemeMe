@@ -380,8 +380,6 @@ private struct DescribedPhrase {
     /// The camera searches with your face (⌘F, the button at the bottom left). Off each time the panel opens: it opens
     /// on search.
     @Published private(set) var faceSearchOn = false
-    /// The part of your face the search leans on (a click on it in the camera); nil: the automatic weights.
-    @Published private(set) var leanRegion: FaceRegion?
     /// The menu over the panel, if one is open.
     @Published private(set) var menu: PanelMenu?
     /// What is typed into the open menu's filter field.
@@ -430,7 +428,7 @@ private struct DescribedPhrase {
     /// and under the mirror instead of the hint while live; nil when the hint should show (nothing read yet, or the
     /// face a word came from lost).
     @Published private(set) var readout: MoodReadout?
-    /// How much each part of the face counts in the search showing (the automatic weights, or leaning on a part):
+    /// How much each part of the face counts in the search showing (the automatic weights):
     /// the mirror's glow and its caption. Empty without a face search.
     @Published private(set) var shownWeights: [FaceRegion: Double] = [:]
     @Published private(set) var hint = PanelHint(title: HintCopy.promptTitle, subtitle: HintCopy.promptSubtitle, actionTitle: nil, action: nil)
@@ -1015,7 +1013,6 @@ private struct DescribedPhrase {
             showRecentResults()
         } else {
             faceSearchOn = false
-            if leanRegion != nil { leanRegion = nil }
             cancelClip()
             tracker.reset()
             earlyMood.reset()
@@ -1034,22 +1031,6 @@ private struct DescribedPhrase {
                 showTemplates(for: .trending)
                 showRecentResults()
             }
-        }
-        refreshHint()
-    }
-
-    /// The grid shows what your face found (not your recent picks, words or an image): its parts can be leaned on.
-    var showsFaceResults: Bool {
-        resultSource == .expression
-    }
-
-    /// A click on your brows, eyes or mouth (in the camera, or on its meter): the search leans on that part, so it
-    /// counts most and the search's word is read from it. The same part again goes back to the whole face.
-    func leanOn(_ region: FaceRegion) {
-        guard faceSearchOn else { return }
-        leanRegion = leanRegion == region ? nil : region
-        if resultSource == .expression {
-            runExpressionSearch(animate: false)
         }
         refreshHint()
     }
@@ -2781,9 +2762,8 @@ private struct DescribedPhrase {
     /// loading, the classic memes keep what they show. Re-showing the same query searches the words found for it
     /// (`describedPhrase`) and never asks again.
     private func runExpressionSearch(animate: Bool, newQuery: Bool = false) {
-        // The emotion matcher ranks a held face unless a pose or a face detail is clear, or the search leans on a part
-        // (per-part weights are the classic ranker's query, not a reading of the face).
-        let emotionSample = (usesEmotionMatcher && leanRegion == nil)
+        // The emotion matcher ranks a held face unless a pose or a face detail is clear.
+        let emotionSample = usesEmotionMatcher
             ? tracker.query.flatMap { routesToEmotion($0) ? $0 : nil }
             : nil
         guard let sample = emotionSample ?? tracker.query else {
@@ -2791,12 +2771,9 @@ private struct DescribedPhrase {
             return
         }
         resultSource = .expression
-        // Leaning on a part: the word is read from it alone, and it counts most below.
-        let lean = leanRegion
-        let wordSample = lean.map { FaceLean.sample(sample, leaningOn: $0, baseline: tracker.baseline) } ?? sample
         // A clear face detail keeps its word ("smirk") whatever ranks it; else the emotion model's top class.
         let mood = emotionSample.map { EmotionRouting.mood(for: $0, baseline: tracker.baseline, emotion: true, cueHeld: false) }
-            ?? MoodClassifier.mood(for: wordSample.face, pose: wordSample.pose, shape: wordSample.shape,
+            ?? MoodClassifier.mood(for: sample.face, pose: sample.pose, shape: sample.shape,
                                    baseline: tracker.baseline)
         let badge = PoseBadge.of(sample, baseline: tracker.baseline)
         if heldPose != badge { heldPose = badge }
@@ -2822,7 +2799,7 @@ private struct DescribedPhrase {
         }
         let deviation = sample.face.map { tracker.baseline.deviation(of: $0) } ?? [:]
         let automatic = FeatureWeights.automatic(deviation: deviation, poseStrength: sample.pose?.gestureStrength ?? 0)
-        let weights = lean.map { FaceLean.weights(automatic, leaningOn: $0) } ?? automatic
+        let weights = automatic
         currentWeights = weights
         let shown: [FaceRegion: Double] = sample.face == nil
             ? [:]
@@ -3785,7 +3762,6 @@ private struct DescribedPhrase {
             camera.stop()
             if faceSearchOn {
                 faceSearchOn = false
-                if leanRegion != nil { leanRegion = nil }
             }
         }
         mode = .text
@@ -4215,7 +4191,6 @@ private struct DescribedPhrase {
         if source != .all { source = .all }
         if groupFilter != .all { groupFilter = .all }
         if faceSearchOn { faceSearchOn = false }
-        if leanRegion != nil { leanRegion = nil }
         closeMenu()
         clearFeed()
         lastTextEditAt = 0

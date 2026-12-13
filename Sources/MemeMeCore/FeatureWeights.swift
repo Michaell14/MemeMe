@@ -1,7 +1,6 @@
 import Foundation
 
-/// Per-region importance used by the expression scorer. The mirror shows it as a glow on each part, and leaning on a
-/// part (`FaceLean`) raises it.
+/// Per-region importance used by the expression scorer. The mirror shows it as a glow on each part.
 public struct FeatureWeights: Codable, Hashable, Sendable {
     public var brows: Double
     public var eyes: Double
@@ -53,7 +52,7 @@ public struct FeatureWeights: Codable, Hashable, Sendable {
         return weights
     }
 
-    /// The face editor's weights in place of these for the regions given (0 ignores a region; the ranker then leaves
+    /// Other weights in place of these for the regions given (0 ignores a region; the ranker then leaves
     /// it out). The pose's share stays.
     public func overriding(_ regions: [FaceRegion: Double]) -> FeatureWeights {
         var weights = self
