@@ -2,16 +2,16 @@ import Foundation
 import MemeMeCore
 import os
 
-private let hybridIndexLog = Logger(subsystem: "com.mememe.app", category: "hybrid-index")
+private let emotionIndexLog = Logger(subsystem: "com.mememe.app", category: "emotion-index")
 
-/// Keeps the hybrid matcher's meme index (`HybridIndex`, `hybrid-index.json` beside library.json) up to date: every
+/// Keeps the emotion matcher's meme index (`EmotionIndex`, `emotion-index.json` beside library.json) up to date: every
 /// meme, sticker and kept image of the library and every classic meme (Imgflip's list) gets an entry, computed on
 /// the Mac in the background (one at a time, utility priority, waiting in Low Power Mode or when the Mac is hot).
 /// A library change, a newly kept or saved meme, a new sticker or a new Imgflip list calls `sync`; entries for items
 /// that are gone are dropped, and items whose file changed (another contentHash) are read again.
-@MainActor final class HybridIndexer {
-    private(set) var index = HybridIndex()
-    private(set) var models: HybridModels?
+@MainActor final class EmotionIndexer {
+    private(set) var index = EmotionIndex()
+    private(set) var model: EmotionModel?
     private let fileURL: URL
     private var queue: [Job] = []
     private var queuedKeys: Set<String> = []
@@ -35,32 +35,32 @@ private let hybridIndexLog = Logger(subsystem: "com.mememe.app", category: "hybr
         }
     }
 
-    /// Inactive until `activate`: the classic matcher (or no models) never reads or writes the index.
+    /// Inactive until `activate`: the classic matcher (or no model) never reads or writes the index.
     init(rootURL: URL) {
-        fileURL = rootURL.appendingPathComponent(HybridIndex.fileName, isDirectory: false)
+        fileURL = rootURL.appendingPathComponent(EmotionIndex.fileName, isDirectory: false)
     }
 
-    /// Starts indexing with the models, from the index loaded off the main actor (`HybridIndex.load`).
-    func activate(models: HybridModels, index: HybridIndex) {
-        self.models = models
+    /// Starts indexing with the model, from the index loaded off the main actor (`EmotionIndex.load`).
+    func activate(model: EmotionModel, index: EmotionIndex) {
+        self.model = model
         self.index = index
     }
 
-    var isAvailable: Bool { models != nil }
+    var isAvailable: Bool { model != nil }
     var isIndexing: Bool { worker != nil }
 
-    /// The items the hybrid ranks: yours, friends' stickers and packs, except GIPHY's and skipped images.
+    /// The items the emotion matcher ranks: yours, friends' stickers and packs, except GIPHY's and skipped images.
     static func indexes(_ item: LibraryItem) -> Bool {
         item.kind != .web && item.tier != .skipped
     }
 
-    func entry(for item: LibraryItem) -> HybridIndexEntry? {
+    func entry(for item: LibraryItem) -> EmotionIndexEntry? {
         guard let entry = index[item.id.uuidString], entry.contentHash == item.contentHash else { return nil }
         return entry
     }
 
-    func entry(for template: MemeTemplate) -> HybridIndexEntry? {
-        guard let entry = index[HybridIndex.templateKey(template.id)], entry.contentHash == template.url.absoluteString else {
+    func entry(for template: MemeTemplate) -> EmotionIndexEntry? {
+        guard let entry = index[EmotionIndex.templateKey(template.id)], entry.contentHash == template.url.absoluteString else {
             return nil
         }
         return entry
@@ -68,9 +68,9 @@ private let hybridIndexLog = Logger(subsystem: "com.mememe.app", category: "hybr
 
     /// Queues the library's new and changed items, and forgets the ones that are gone.
     func sync(items: [LibraryItem]) {
-        guard models != nil else { return }
-        let wanted = items.filter(HybridIndexer.indexes)
-        let removed = index.retain(keys: Set(wanted.map { $0.id.uuidString }), where: { !HybridIndex.isTemplateKey($0) })
+        guard model != nil else { return }
+        let wanted = items.filter(EmotionIndexer.indexes)
+        let removed = index.retain(keys: Set(wanted.map { $0.id.uuidString }), where: { !EmotionIndex.isTemplateKey($0) })
         if removed > 0 { markDirty() }
         // Newest first, like the library scan: what was just added is searchable first.
         let fresh = wanted
@@ -84,14 +84,14 @@ private let hybridIndexLog = Logger(subsystem: "com.mememe.app", category: "hybr
 
     /// Queues Imgflip's templates that are new or whose image changed, and forgets the ones no longer listed.
     func sync(templates: [MemeTemplate], download: @escaping @Sendable (MemeTemplate) async -> Data?) {
-        guard models != nil else { return }
-        let keys = Set(templates.map { HybridIndex.templateKey($0.id) })
-        if index.retain(keys: keys, where: HybridIndex.isTemplateKey) > 0 { markDirty() }
+        guard model != nil else { return }
+        let keys = Set(templates.map { EmotionIndex.templateKey($0.id) })
+        if index.retain(keys: keys, where: EmotionIndex.isTemplateKey) > 0 { markDirty() }
         let now = Date()
         for template in templates {
-            let key = HybridIndex.templateKey(template.id)
+            let key = EmotionIndex.templateKey(template.id)
             guard index.needsIndexing(key: key, contentHash: template.url.absoluteString) else { continue }
-            if let failed = failedTemplates[key], now.timeIntervalSince(failed) < HybridIndexer.templateRetry { continue }
+            if let failed = failedTemplates[key], now.timeIntervalSince(failed) < EmotionIndexer.templateRetry { continue }
             enqueue(.template(key: key, url: template.url, download: { await download(template) }), first: false)
         }
         startIfNeeded()
@@ -105,7 +105,7 @@ private let hybridIndexLog = Logger(subsystem: "com.mememe.app", category: "hybr
             dirty = false
             lastSave = Date()
         } catch {
-            hybridIndexLog.error("Saving the hybrid index failed: \(error.localizedDescription, privacy: .public)")
+            emotionIndexLog.error("Saving the emotion index failed: \(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -119,17 +119,17 @@ private let hybridIndexLog = Logger(subsystem: "com.mememe.app", category: "hybr
 
     private func markDirty() {
         dirty = true
-        if Date().timeIntervalSince(lastSave) >= HybridIndexer.saveInterval { saveNow() }
+        if Date().timeIntervalSince(lastSave) >= EmotionIndexer.saveInterval { saveNow() }
     }
 
     private func startIfNeeded() {
-        guard worker == nil, !queue.isEmpty, let models else { return }
+        guard worker == nil, !queue.isEmpty, let model else { return }
         worker = Task { [weak self] in
             while let self, let job = self.nextJob() {
                 while SystemConditions.shouldDeferBackgroundWork {
                     try? await Task.sleep(nanoseconds: 30_000_000_000)
                 }
-                let entry = await HybridIndexer.compute(job, models: models)
+                let entry = await EmotionIndexer.compute(job, model: model)
                 self.queuedKeys.remove(job.key)
                 if let entry {
                     self.index.upsert(entry)
@@ -150,21 +150,21 @@ private let hybridIndexLog = Logger(subsystem: "com.mememe.app", category: "hybr
         queue.isEmpty ? nil : queue.removeFirst()
     }
 
-    private nonisolated static func compute(_ job: Job, models: HybridModels) async -> HybridIndexEntry? {
+    private nonisolated static func compute(_ job: Job, model: EmotionModel) async -> EmotionIndexEntry? {
         switch job {
         case let .file(key, contentHash, url):
             return await Task.detached(priority: .utility) {
                 do {
-                    return try HybridAnalyzer.entry(forFile: url, key: key, contentHash: contentHash, models: models)
+                    return try EmotionAnalyzer.entry(forFile: url, key: key, contentHash: contentHash, model: model)
                 } catch {
-                    hybridIndexLog.error("Indexing a meme for the hybrid matcher failed: \(error.localizedDescription, privacy: .public)")
+                    emotionIndexLog.error("Indexing a meme for the emotion matcher failed: \(error.localizedDescription, privacy: .public)")
                     return nil
                 }
             }.value
         case let .template(key, url, download):
             guard let data = await download() else { return nil }
             return await Task.detached(priority: .utility) {
-                try? HybridAnalyzer.entry(forData: data, key: key, contentHash: url.absoluteString, models: models)
+                try? EmotionAnalyzer.entry(forData: data, key: key, contentHash: url.absoluteString, model: model)
             }.value
         }
     }

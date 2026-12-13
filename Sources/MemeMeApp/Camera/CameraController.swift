@@ -190,26 +190,14 @@ final class CameraController: NSObject, ObservableObject {
         }
     }
 
-    // MARK: - Hybrid matcher
+    // MARK: - Emotion model
 
-    /// With models, every analyzed frame with a face also gets HSEmotion on the face crop (`ExpressionSample.emotion`),
-    /// and the last frames are kept (`heldFrame(at:)`) for the held face's CLIP passes. nil turns both off.
-    func setHybridModels(_ models: HybridModels?) {
+    /// With the model, every analyzed frame with a face also gets HSEmotion on the face crop
+    /// (`ExpressionSample.emotion`). nil turns it off.
+    func setEmotionModel(_ model: EmotionModel?) {
         let processor = self.processor
         frameQueue.async {
-            processor.hybrid = models
-            processor.clearHeldFrames()
-        }
-    }
-
-    /// The frame (and its face crop and emotion) of the sample with this timestamp, while it is among the last
-    /// `FrameProcessor.heldFrameWindow` seconds of frames with a face; nil otherwise. Frames never leave the Mac.
-    func heldFrame(at timestamp: TimeInterval) async -> HeldFrame? {
-        let processor = self.processor
-        return await withCheckedContinuation { continuation in
-            frameQueue.async {
-                continuation.resume(returning: processor.heldFrame(at: timestamp))
-            }
+            processor.emotionModel = model
         }
     }
 
@@ -330,14 +318,6 @@ final class CameraController: NSObject, ObservableObject {
     }
 }
 
-/// A camera frame kept for the hybrid matcher's held-face search.
-struct HeldFrame: Sendable {
-    let timestamp: TimeInterval
-    let frame: RGBImage
-    let faceCrop: PixelRect?   // nil: no face box of 12 px or more; the whole frame stands for the face
-    let emotion: [Double]?
-}
-
 // MARK: - Frame processing
 
 /// Sample-buffer delegate that runs Vision on the video queue. All of its mutable state is
@@ -362,38 +342,19 @@ private final class FrameProcessor: NSObject, AVCaptureVideoDataOutputSampleBuff
     /// The body last read (on even frames) and the sign of its hands (read on odd frames while a wrist is in view).
     private var lastBody: BodyJoints?
     private var lastHand: HandShape?
-    /// The hybrid matcher's models (nil: off); set on the frame queue.
-    var hybrid: HybridModels?
-    /// Frames with a face from the last `heldFrameWindow` seconds, oldest first (about 640 × 480 × 3 bytes each).
-    private var heldFrames: [HeldFrame] = []
-    static let heldFrameWindow: TimeInterval = 1.5
+    /// The emotion model (nil: off); set on the frame queue.
+    var emotionModel: EmotionModel?
 
-    func clearHeldFrames() {
-        heldFrames.removeAll()
+    /// HSEmotion on the largest face's crop of this frame (the whole frame without a usable box).
+    private func readEmotion(_ pixelBuffer: CVPixelBuffer, faces: [VNFaceObservation], model: EmotionModel) -> [Double]? {
+        let width = CVPixelBufferGetWidth(pixelBuffer), height = CVPixelBufferGetHeight(pixelBuffer)
+        let crop = EmotionAnalyzer.largestFaceCrop(faces, imageWidth: width, imageHeight: height)
+        guard let face = FrameProcessor.rgbImage(of: pixelBuffer, crop: crop) else { return nil }
+        return try? model.emotion(face)
     }
 
-    func heldFrame(at timestamp: TimeInterval) -> HeldFrame? {
-        heldFrames.first { abs($0.timestamp - timestamp) < 0.001 }
-    }
-
-    /// HSEmotion on the face crop of this frame, and the frame kept for a held-face search.
-    private func readEmotion(_ pixelBuffer: CVPixelBuffer, faces: [VNFaceObservation], timestamp: TimeInterval,
-                             models: HybridModels) -> [Double]? {
-        guard let frame = FrameProcessor.rgbImage(of: pixelBuffer) else { return nil }
-        let crop = HybridAnalyzer.largestFaceCrop(faces, imageWidth: frame.width, imageHeight: frame.height)
-        let emotion: [Double]?
-        do {
-            emotion = try models.emotion(crop.map { frame.cropped(to: $0) } ?? frame)
-        } catch {
-            emotion = nil
-        }
-        heldFrames.removeAll { timestamp - $0.timestamp > FrameProcessor.heldFrameWindow }
-        heldFrames.append(HeldFrame(timestamp: timestamp, frame: frame, faceCrop: crop, emotion: emotion))
-        return emotion
-    }
-
-    /// The 32BGRA frame as RGB; nil for another format.
-    private static func rgbImage(of pixelBuffer: CVPixelBuffer) -> RGBImage? {
+    /// `crop` of the 32BGRA frame (all of it when nil) as RGB, clamped like `RGBImage.cropped`; nil for another format.
+    private static func rgbImage(of pixelBuffer: CVPixelBuffer, crop: PixelRect?) -> RGBImage? {
         guard CVPixelBufferGetPixelFormatType(pixelBuffer) == kCVPixelFormatType_32BGRA,
               CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly) == kCVReturnSuccess else { return nil }
         defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
@@ -401,8 +362,12 @@ private final class FrameProcessor: NSObject, AVCaptureVideoDataOutputSampleBuff
         let width = CVPixelBufferGetWidth(pixelBuffer), height = CVPixelBufferGetHeight(pixelBuffer)
         let bytesPerRow = CVPixelBufferGetBytesPerRow(pixelBuffer)
         guard width > 0, height > 0 else { return nil }
-        let buffer = UnsafeRawBufferPointer(start: base, count: bytesPerRow * height)
-        return RGBImage(fourChannel: buffer, width: width, height: height, bytesPerRow: bytesPerRow, bgra: true)
+        let rect = crop ?? PixelRect(x0: 0, y0: 0, x1: width, y1: height)
+        let x0 = max(0, min(width - 1, rect.x0)), y0 = max(0, min(height - 1, rect.y0))
+        let x1 = max(x0 + 1, min(width, rect.x1)), y1 = max(y0 + 1, min(height, rect.y1))
+        let buffer = UnsafeRawBufferPointer(start: base + y0 * bytesPerRow + x0 * 4,
+                                            count: (y1 - y0 - 1) * bytesPerRow + (x1 - x0) * 4)
+        return RGBImage(fourChannel: buffer, width: x1 - x0, height: y1 - y0, bytesPerRow: bytesPerRow, bgra: true)
     }
 
     func reset() {
@@ -411,7 +376,6 @@ private final class FrameProcessor: NSObject, AVCaptureVideoDataOutputSampleBuff
         lastPose = nil
         lastBody = nil
         lastHand = nil
-        heldFrames.removeAll()
         renderer.reset()
     }
 
@@ -489,10 +453,10 @@ private final class FrameProcessor: NSObject, AVCaptureVideoDataOutputSampleBuff
         }
 
         let timestamp = CACurrentMediaTime()
-        // The hybrid matcher's live emotion reading (not in the capture view, whose camera doesn't search).
+        // The emotion model's live reading (not in the capture view, whose camera doesn't search).
         let emotion: [Double]?
-        if readsBody, features != nil, let models = hybrid {
-            emotion = readEmotion(pixelBuffer, faces: faces, timestamp: timestamp, models: models)
+        if readsBody, features != nil, let model = emotionModel {
+            emotion = readEmotion(pixelBuffer, faces: faces, model: model)
         } else {
             emotion = nil
         }

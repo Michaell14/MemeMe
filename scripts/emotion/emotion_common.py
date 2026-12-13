@@ -1,7 +1,7 @@
-"""Shared pieces of the hybrid matcher's Python side: the pinned weights, the prompts and the reference math.
+"""Shared pieces of the emotion matcher's Python side: the pinned weights and the reference math.
 
 The preprocessing and scoring below are copied from the team's benchmark script (bench.py in
-MemeMe_Iteration1_Benchmark.zip, the "Hybrid: CLIP B/32 + expression" rows) so the reference stays the benchmark.
+MemeMe_Iteration1_Benchmark.zip, the "Emotion model (HSEmotion)" row) so the reference stays the benchmark.
 """
 import hashlib
 import json
@@ -13,12 +13,6 @@ from PIL import Image, ImageOps
 
 # ---------- pinned weights (downloaded, never committed) ----------
 WEIGHTS = {
-    "clip": {
-        "file": "vit_b_32-quickgelu-laion400m_e32-46683a32.pt",
-        "url": "https://github.com/mlfoundations/open_clip/releases/download/v0.2-weights/"
-               "vit_b_32-quickgelu-laion400m_e32-46683a32.pt",
-        "sha256": "46683a32721d5c68911153698992361285d20ca690bb4f317c11e45c03d798fa",
-    },
     "hsemotion": {
         "file": "enet_b0_8_best_vgaf.onnx",
         "url": "https://raw.githubusercontent.com/av-savchenko/face-emotion-recognition/main/models/"
@@ -39,21 +33,12 @@ WEIGHTS = {
     },
 }
 
-CLIP_ARCH = "ViT-B-32-quickgelu"
-CLIP_MEAN = (0.48145466, 0.4578275, 0.40821073)
-CLIP_STD = (0.26862954, 0.26130258, 0.27577711)
 IMAGENET_MEAN = (0.485, 0.456, 0.406)
 IMAGENET_STD = (0.229, 0.224, 0.225)
 
-# bench.py: EMOS / ADJ / HSE_CLASSES
+# bench.py: EMOS / HSE_CLASSES
 EMOS = ["anger", "disgust", "fear", "happiness", "neutral", "sadness", "surprise"]
-ADJ = {"anger": "angry", "disgust": "disgusted", "fear": "scared", "happiness": "happy",
-       "neutral": "neutral, expressionless", "sadness": "sad", "surprise": "surprised, shocked"}
-PROMPTS = [f"a photo of a {ADJ[e]} face" for e in EMOS]
 HSE_CLASSES = ["anger", "contempt", "disgust", "fear", "happiness", "neutral", "sadness", "surprise"]
-
-EXPRESSION_WEIGHT = 0.2   # w, tuned on the benchmark's dev set
-ZERO_SHOT_SCALE = 100.0
 
 
 def sha256(path):
@@ -131,29 +116,8 @@ def hse_input(im):
     return x.transpose(2, 0, 1)[None].astype("float32")
 
 
-def softmax(z):
-    z = np.asarray(z, dtype=np.float64)
-    z = z - z.max(-1, keepdims=True)
-    p = np.exp(z)
-    return p / p.sum(-1, keepdims=True)
-
-
-def zs_probs(img_emb, text, temp=ZERO_SHOT_SCALE):
-    z = temp * img_emb @ text.T
-    z -= z.max(1, keepdims=True)
-    p = np.exp(z)
-    return p / p.sum(1, keepdims=True)
-
-
 def prob_sim(a, b):  # 1 - total variation distance, in [0,1]
     return 1 - 0.5 * np.abs(a[:, None, :] - b[None, :, :]).sum(-1)
-
-
-def hybrid_scores(q_full, q_emo, q_zs, g_full, g_emo, g_zs, g_has, w=EXPRESSION_WEIGHT):
-    """Queries × gallery scores: (1 - w)·visual + w·expression, as bench.py's B/32 hybrid."""
-    visual = (q_full @ g_full.T + 1) / 2
-    expr = np.where(g_has[None, :], prob_sim(q_emo, g_emo), prob_sim(q_zs, g_zs))
-    return (1 - w) * visual + w * expr
 
 
 def write_json(path, obj):

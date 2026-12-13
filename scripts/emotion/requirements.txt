@@ -1,0 +1,12 @@
+# The emotion model's build-time tools (scripts/build-emotion-model.sh, scripts/emotion/*.py). Python 3.10–3.12.
+# Nothing here ships in the app: the app gets the Core ML model these convert.
+torch==2.5.1
+torchvision==0.20.1   # onnx2torch needs it
+onnx==1.17.0
+onnxruntime==1.20.1
+onnx2torch==1.5.15
+coremltools==8.1
+numpy==2.1.3
+pillow==11.0.0
+opencv-python-headless==4.10.0.84
+pandas==2.2.3

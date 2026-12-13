@@ -21,9 +21,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var libraryOfferAccepted: Bool = false
     public var baseline: RestingBaseline = RestingBaseline()
     public var skippedUpdateBuild: Int? = nil           // the build whose panel line got "Not now"
-    /// Which ranker a held face uses: the benchmarked hybrid model (default) or the face-geometry ranker from before.
-    /// No menu item; `defaults write com.mememe.app MatchingModel classic` (or `hybrid`) sets it at the next launch.
-    public var matchingModel: MatchingModel = .hybrid
+    /// Which ranker a held face uses: the emotion model (default) or the face-geometry ranker.
+    /// No menu item; `defaults write com.mememe.app MatchingModel classic` (or `emotion`) sets it at the next launch.
+    public var matchingModel: MatchingModel = .emotion
 
     /// The shortcut before ⌥M (⌃⌘M: Carbon controlKey | cmdKey). A saved ⌃⌘M that nobody picked (`hotKeyChosen`
     /// false: from before Change Shortcut…) is the old default and moves to the new one.

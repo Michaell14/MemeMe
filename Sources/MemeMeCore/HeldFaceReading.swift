@@ -83,7 +83,7 @@ public enum HeldFaceReading {
         return Array(ordered.prefix(limit).map(\.element))
     }
 
-    /// The hybrid matcher's reading for the same meters: the emotion model's words (contempt and neutral both read
+    /// The emotion matcher's reading for the same meters: the emotion model's words (contempt and neutral both read
     /// "Unimpressed", their probabilities added), most probable first, level = round(5 × probability), no region.
     public static func emotionCues(_ probabilities: [Double], limit: Int = 4) -> [Cue] {
         guard limit > 0, probabilities.count == HSEmotionClass.allCases.count else { return [] }

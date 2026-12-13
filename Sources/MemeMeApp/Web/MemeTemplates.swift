@@ -219,7 +219,7 @@ struct MemeTemplate: Codable, Hashable, Sendable {
     }
 
     /// Starts downloading a template so copying it is instant.
-    /// The template's image file as Imgflip serves it (through the HTTP cache), for the hybrid matcher's index.
+    /// The template's image file as Imgflip serves it (through the HTTP cache), for the emotion matcher's index.
     func imageData(for template: MemeTemplate) async -> Data? {
         await fullData(from: template.url, priority: .utility).value
     }

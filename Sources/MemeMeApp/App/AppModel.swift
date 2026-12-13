@@ -500,8 +500,8 @@ private struct DescribedPhrase {
     let klipyStickers: WebDiscover
     let templates: MemeTemplates
     let friends: FriendService
-    /// The hybrid matcher's meme index (CLIP B/32 + emotion), built on the Mac in the background.
-    let hybridIndexer: HybridIndexer
+    /// The emotion matcher's meme index, built on the Mac in the background.
+    let emotionIndexer: EmotionIndexer
     /// Update checks and the one-click install; disabled when the bundle has no feed URL (local builds, tests).
     let updates: UpdateChecker
     /// Names a clear gesture with no word of its own (`PoseDescription`) with the on-device model, where the Mac has
@@ -634,19 +634,15 @@ private struct DescribedPhrase {
     private var cameraAccessTask: Task<Void, Never>?
     private var saveTask: Task<Void, Never>?
     private var indexerObservation: AnyCancellable?
-    /// The hybrid matcher's models once loaded (`start`); nil with the classic matcher or without models in the bundle.
-    private var hybridModels: HybridModels?
-    /// The held face's hybrid query (CLIP of the frame and of the face crop), kept for its sample's timestamp.
-    private var hybridQuery: (timestamp: TimeInterval, query: HybridQuery)?
-    /// Computes `hybridQuery` for the held face (two CLIP passes, off the main actor).
-    private var hybridTask: Task<Void, Never>?
-    private var hybridTaskTimestamp: TimeInterval?
-    /// The classic memes row follows the held face's hybrid ranking while one is set (else the mood table).
-    private var templateHybridQuery: HybridQuery?
+    /// The emotion model once loaded (`start`); nil with the classic matcher or without the model in the bundle.
+    private var emotionModel: EmotionModel?
+    /// The classic memes row follows the held face's emotion ranking while one is set (else the mood table).
+    private var templateEmotionQuery: [Double]?
     /// Each frame's clear face detail, to tell a held one (tongue out, wink…: the classic ranker) from one frame of it.
     private var cueHistory = CueHistory()
-    /// Whether the held query (by its timestamp) goes to the hybrid: decided once, so re-ranking it never changes ranker.
-    private var hybridRoute: (timestamp: TimeInterval, usesHybrid: Bool)?
+    /// Whether the held query (by its timestamp) goes to the emotion matcher: decided once, so re-ranking it never
+    /// changes ranker.
+    private var emotionRoute: (timestamp: TimeInterval, usesEmotion: Bool)?
     private var updatesObservation: AnyCancellable?
 
     private var limit: Int { Theme.resultLimit }
@@ -697,7 +693,7 @@ private struct DescribedPhrase {
             cacheRoot: webCacheRoot.map { $0.deletingLastPathComponent().appendingPathComponent("Templates", isDirectory: true) }
         )
         self.friends = FriendService(store: store)
-        self.hybridIndexer = HybridIndexer(rootURL: store.rootURL)
+        self.emotionIndexer = EmotionIndexer(rootURL: store.rootURL)
         self.updates = UpdateChecker(bundle: .main)
         self.tracker = PeakHoldTracker(baseline: store.settings.baseline)
         // Earlier versions kept sent GIPHY picks in the library; GIPHY's media is no longer kept. A kept image or
@@ -757,53 +753,55 @@ private struct DescribedPhrase {
         updates.start()
         refreshFooter()
         applyMatchingModelDefault()
-        loadHybridModels()
+        loadEmotionModel()
     }
 
-    /// Whether held faces are ranked by the hybrid matcher: the setting says so and its models loaded.
-    var usesHybridMatcher: Bool {
-        store.settings.matchingModel == .hybrid && hybridModels != nil
+    /// Whether held faces are ranked by the emotion matcher: the setting says so and its model loaded.
+    var usesEmotionMatcher: Bool {
+        store.settings.matchingModel == .emotion && emotionModel != nil
     }
 
-    /// `defaults write com.mememe.app MatchingModel classic|hybrid` switches the matcher (read at launch).
+    /// `defaults write com.mememe.app MatchingModel classic|emotion` switches the matcher (read at launch).
     static let matchingModelDefaultsKey = "MatchingModel"
 
     private func applyMatchingModelDefault() {
         guard let raw = UserDefaults.standard.string(forKey: AppModel.matchingModelDefaultsKey),
-              let model = MatchingModel(rawValue: raw.lowercased()), model != store.settings.matchingModel else { return }
+              let model = MatchingModel(name: raw), model != store.settings.matchingModel else { return }
         var settings = store.settings
         settings.matchingModel = model
         store.settings = settings
         saveSoon()
     }
 
-    /// Loads the Core ML models and the index off the main actor, then turns on the camera's emotion reading and the
-    /// background indexing. The classic matcher (or no models in the bundle) leaves everything as before.
-    private func loadHybridModels() {
-        guard store.settings.matchingModel == .hybrid, hybridModels == nil else { return }
-        let indexURL = store.rootURL.appendingPathComponent(HybridIndex.fileName, isDirectory: false)
+    /// Loads the Core ML model and the index off the main actor, then turns on the camera's emotion reading and the
+    /// background indexing. The classic matcher (or no model in the bundle) leaves everything as before. The CLIP index
+    /// of earlier versions is deleted.
+    private func loadEmotionModel() {
+        let root = store.rootURL
+        guard store.settings.matchingModel == .emotion, emotionModel == nil else { return }
         Task { [weak self] in
-            let loaded = await Task.detached(priority: .utility) { () -> (HybridModels, HybridIndex)? in
-                guard let models = HybridModels.shared else { return nil }
-                models.warmUp()
-                return (models, HybridIndex.load(from: indexURL))
+            let loaded = await Task.detached(priority: .utility) { () -> (EmotionModel, EmotionIndex)? in
+                try? FileManager.default.removeItem(at: root.appendingPathComponent(EmotionIndex.legacyFileName))
+                guard let model = EmotionModel.shared else { return nil }
+                model.warmUp()
+                return (model, EmotionIndex.load(from: root.appendingPathComponent(EmotionIndex.fileName)))
             }.value
             guard let self, let loaded else { return }
-            let (models, index) = loaded
-            self.hybridModels = models
-            self.camera.setHybridModels(models)
-            self.hybridIndexer.activate(models: models, index: index)
-            self.syncHybridIndex()
+            let (model, index) = loaded
+            self.emotionModel = model
+            self.camera.setEmotionModel(model)
+            self.emotionIndexer.activate(model: model, index: index)
+            self.syncEmotionIndex()
         }
     }
 
-    /// Queues the library's and the classic memes' new or changed images for the hybrid index.
-    private func syncHybridIndex() {
-        guard hybridModels != nil else { return }
-        hybridIndexer.sync(items: store.items)
+    /// Queues the library's and the classic memes' new or changed images for the emotion index.
+    private func syncEmotionIndex() {
+        guard emotionModel != nil else { return }
+        emotionIndexer.sync(items: store.items)
         if let list = templates.cachedList {
             let templates = self.templates
-            hybridIndexer.sync(templates: list) { template in
+            emotionIndexer.sync(templates: list) { template in
                 await templates.imageData(for: template)
             }
         }
@@ -911,7 +909,7 @@ private struct DescribedPhrase {
         // recent or favorite whose file was moved or deleted from a folder MemeMe looks in.
         indexer.removeItemsWithMissingFiles()
         indexer.forgetMissing(Set(store.recents.byApp.values.joined()).union(store.recents.saved))
-        syncHybridIndex()
+        syncEmotionIndex()
         sessionID += 1
         let ownBundleID = Bundle.main.bundleIdentifier
         if let bundleID = previousApp?.bundleIdentifier, bundleID != ownBundleID {
@@ -1496,7 +1494,7 @@ private struct DescribedPhrase {
     }
 
     /// The live face's cues while it is held toward the first search (`isReadingFace`).
-    /// With the hybrid matcher the meters show the emotion model's words ("Happy ▮▮▮▮▯"), unless a pose or a face
+    /// With the emotion matcher the meters show the emotion model's words ("Happy ▮▮▮▮▯"), unless a pose or a face
     /// detail is clear (then the rules decide, and the meters show the face's parts as before).
     private func updateFaceReading(with sample: ExpressionSample) {
         var cues: [HeldFaceReading.Cue] = []
@@ -1505,7 +1503,7 @@ private struct DescribedPhrase {
             let parts = HeldFaceReading.cues(face: face, shape: sample.shape, baseline: tracker.baseline)
             glow = HeldFaceReading.glow(of: parts)
             // The emotion model's words, unless a pose or a face detail names the face (its word shows instead).
-            if usesHybridMatcher, let emotion = sample.emotion, PoseBadge.of(sample, baseline: tracker.baseline) == nil,
+            if usesEmotionMatcher, let emotion = sample.emotion, PoseBadge.of(sample, baseline: tracker.baseline) == nil,
                tracker.baseline.cues(of: sample.shape).clearCue == nil {
                 cues = HeldFaceReading.emotionCues(emotion)
             } else {
@@ -2336,7 +2334,7 @@ private struct DescribedPhrase {
         saveTask?.cancel()
         saveTask = nil
         persistBaseline()
-        hybridIndexer.saveNow()
+        emotionIndexer.saveNow()
         do {
             try store.save()
         } catch {
@@ -2687,7 +2685,7 @@ private struct DescribedPhrase {
     /// `copyToken`: the `commitToken` when it was asked for; a pick copied since (a newer token) keeps the clipboard,
     /// and the sticker is only saved. Make emoji takes seconds, so you may well have copied something else meanwhile.
     private func showMadeSticker(_ made: (item: LibraryItem, isNew: Bool), isGIF: Bool, copyToken: Int? = nil) {
-        syncHybridIndex()
+        syncEmotionIndex()
         var copied = false
         if copyToken == nil || copyToken == commitToken {
             do {
@@ -2754,7 +2752,7 @@ private struct DescribedPhrase {
         // and its face's mood would spend one of GIPHY's searches on GIFs never shown.
         let candidateMood = tracker.candidate.flatMap { candidate -> Mood? in
             if case .pose? = PoseBadge.of(candidate, baseline: tracker.baseline) { return nil }
-            return HybridRouting.mood(for: candidate, baseline: tracker.baseline, hybrid: usesHybridMatcher)
+            return EmotionRouting.mood(for: candidate, baseline: tracker.baseline, emotion: usesEmotionMatcher)
         }
         if let mood = earlyMood.observe(candidateMood, at: sample.timestamp) {
             web.warm(mood)
@@ -2949,14 +2947,13 @@ private struct DescribedPhrase {
     /// (`describedPhrase`) and never asks again.
     private func runExpressionSearch(animate: Bool, newQuery: Bool = false, settled: Bool = true) {
         let edit = faceEdit
-        // The hybrid matcher ranks a held face unless a pose or a face detail is clear, the face was edited (the
-        // editor's seven numbers and per-part weights are the classic ranker's query, not a picture) or the search
-        // leans on a part (per-part weights again).
-        let hybridSample = (usesHybridMatcher && edit?.isEdited != true && leanRegion == nil)
-            ? tracker.query.flatMap { routesToHybrid($0) ? $0 : nil }
+        // The emotion matcher ranks a held face unless a pose or a face detail is clear, the face was edited (the
+        // editor's seven numbers and per-part weights are the classic ranker's query, not a reading of the face) or
+        // the search leans on a part (per-part weights again).
+        let emotionSample = (usesEmotionMatcher && edit?.isEdited != true && leanRegion == nil)
+            ? tracker.query.flatMap { routesToEmotion($0) ? $0 : nil }
             : nil
-        if hybridSample == nil { cancelHybridQuery() }
-        guard let sample = hybridSample ?? edit?.sample ?? tracker.query else {
+        guard let sample = emotionSample ?? edit?.sample ?? tracker.query else {
             showRecentResults()
             return
         }
@@ -2966,7 +2963,7 @@ private struct DescribedPhrase {
         let lean = edit == nil ? leanRegion : nil
         let wordSample = lean.map { FaceLean.sample(sample, leaningOn: $0, baseline: tracker.baseline) } ?? sample
         // A clear face detail keeps its word ("smirk") whatever ranks it; else the emotion model's top class.
-        let mood = hybridSample.map { HybridRouting.mood(for: $0, baseline: tracker.baseline, hybrid: true, cueHeld: false) }
+        let mood = emotionSample.map { EmotionRouting.mood(for: $0, baseline: tracker.baseline, emotion: true, cueHeld: false) }
             ?? edit?.mood(baseline: tracker.baseline)
             ?? MoodClassifier.mood(for: wordSample.face, pose: wordSample.pose, shape: wordSample.shape,
                                    baseline: tracker.baseline)
@@ -3008,16 +3005,16 @@ private struct DescribedPhrase {
             ? [:]
             : (edit?.weightValues ?? [.brows: weights.brows, .eyes: weights.eyes, .mouth: weights.mouth])
         if shownWeights != shown { shownWeights = shown }
-        if let hybridSample {
-            // The word (and GIPHY, searched by it) is known now; your memes and the classic memes follow the CLIP
-            // passes on the held frame (cached for this face, so switching sources re-ranks at once).
-            if settled {
-                showGiphy(for: .mood(mood), turningPage: newQuery)
-            }
-            runHybridSearch(hybridSample, mood: mood, weights: weights, animate: animate, newQuery: newQuery, settled: settled)
+        if let emotion = emotionSample?.emotion {
+            // The camera already read the held face's emotion: everything ranks at once.
+            searchGeneration += 1
+            setResults(emotionRanked(sourceItems, query: emotion), animateNew: animate, resetFocus: true)
+            guard settled else { return }
+            showGiphy(for: .mood(mood), turningPage: newQuery)
+            showTemplates(for: .mood(mood), turningPage: newQuery, emotion: emotion)
             return
         }
-        templateHybridQuery = nil
+        templateEmotionQuery = nil
         searchGeneration += 1
 
         let ranker = Ranker(baseline: tracker.baseline)
@@ -3051,83 +3048,28 @@ private struct DescribedPhrase {
         }
     }
 
-    // MARK: - Hybrid matcher
+    // MARK: - Emotion matcher
 
-    /// Ranks the held face with the hybrid matcher: at once when its query is known, else once the CLIP passes on its
-    /// frame are done. A frame no longer kept (or a model error) falls back to the classic ranker for this face.
-    private func runHybridSearch(_ sample: ExpressionSample, mood: Mood, weights: FeatureWeights, animate: Bool,
-                                 newQuery: Bool, settled: Bool) {
-        if let cached = hybridQuery, cached.timestamp == sample.timestamp {
-            showHybridResults(cached.query, mood: mood, animate: animate, newQuery: newQuery, settled: settled)
-            return
-        }
-        guard hybridTaskTimestamp != sample.timestamp, let models = hybridModels else { return }
-        cancelHybridQuery()
-        hybridTaskTimestamp = sample.timestamp
-        let session = sessionID
-        let camera = self.camera
-        hybridTask = Task { [weak self] in
-            let held = await camera.heldFrame(at: sample.timestamp)
-            let query: HybridQuery? = await Task.detached(priority: .userInitiated) { () -> HybridQuery? in
-                guard let held else { return nil }
-                return try? HybridAnalyzer.query(frame: held.frame, faceCrop: held.faceCrop,
-                                                 emotion: held.emotion ?? sample.emotion, models: models)
-            }.value
-            guard let self, !Task.isCancelled, session == self.sessionID else { return }
-            self.hybridTask = nil
-            self.hybridTaskTimestamp = nil
-            guard self.isPanelVisible, self.resultSource == .expression, self.tracker.query?.timestamp == sample.timestamp,
-                  self.faceEdit?.isEdited != true else { return }
-            if let query {
-                self.hybridQuery = (sample.timestamp, query)
-                self.showHybridResults(query, mood: mood, animate: animate, newQuery: newQuery, settled: true)
-            } else {
-                modelLog.error("The held frame couldn't be searched with the hybrid matcher; using the classic ranker")
-                self.templateHybridQuery = nil
-                self.searchGeneration += 1
-                let ranked = Ranker(baseline: self.tracker.baseline).rank(
-                    self.sourceItems, query: .expression(sample, weights: weights), people: self.store.people,
-                    limit: self.limit, capsFriends: self.source != .myStickers)
-                self.setResults(ranked, animateNew: animate, resetFocus: true)
-                self.showTemplates(for: .mood(mood), turningPage: newQuery)
-            }
-            self.refreshHint()
-        }
-    }
-
-    private func showHybridResults(_ query: HybridQuery, mood: Mood, animate: Bool, newQuery: Bool, settled: Bool) {
-        searchGeneration += 1
-        setResults(hybridRanked(sourceItems, query: query), animateNew: animate, resetFocus: true)
-        guard settled else { return }
-        showTemplates(for: .mood(mood), turningPage: newQuery, hybrid: query)
-    }
-
-    /// Whether the held query goes to the hybrid (`HybridRouting.usesHybrid`), with its face detail held or not as
-    /// the frames around it say; decided once per query.
-    private func routesToHybrid(_ sample: ExpressionSample) -> Bool {
-        if let route = hybridRoute, route.timestamp == sample.timestamp { return route.usesHybrid }
+    /// Whether the held query goes to the emotion matcher (`EmotionRouting.usesEmotion`), with its face detail held or
+    /// not as the frames around it say; decided once per query.
+    private func routesToEmotion(_ sample: ExpressionSample) -> Bool {
+        if let route = emotionRoute, route.timestamp == sample.timestamp { return route.usesEmotion }
         let cue = tracker.baseline.cues(of: sample.shape).clearCue
         let held = cue.map { cueHistory.isHeld($0, at: sample.timestamp) } ?? false
-        let uses = HybridRouting.usesHybrid(sample, baseline: tracker.baseline, cueHeld: held)
-        hybridRoute = (sample.timestamp, uses)
+        let uses = EmotionRouting.usesEmotion(sample, baseline: tracker.baseline, cueHeld: held)
+        emotionRoute = (sample.timestamp, uses)
         return uses
     }
 
-    private func cancelHybridQuery() {
-        hybridTask?.cancel()
-        hybridTask = nil
-        hybridTaskTimestamp = nil
-    }
-
-    /// Your memes for a held face: meme-tier items with an index entry by `HybridMatcher.score` (best first, at most
+    /// Your memes for a held face: meme-tier items with an index entry by `EmotionMatcher.score` (best first, at most
     /// 2 friend stickers outside the Stickers tab, as the classic ranker keeps them); items not indexed yet (just
     /// added) follow, ranked by the classic ranker, so nothing waits for the index. The two scores are never mixed.
-    private func hybridRanked(_ items: [LibraryItem], query: HybridQuery) -> [RankedResult] {
+    private func emotionRanked(_ items: [LibraryItem], query: [Double]) -> [RankedResult] {
         var scored: [(item: LibraryItem, score: Double)] = []
         var notIndexed: [LibraryItem] = []
         for item in items where item.tier == .meme {
-            if let entry = hybridIndexer.entry(for: item) {
-                scored.append((item, HybridMatcher.score(query: query, entry: entry)))
+            if let entry = emotionIndexer.entry(for: item) {
+                scored.append((item, EmotionMatcher.score(query: query, entry: entry)))
             } else {
                 notIndexed.append(item)
             }
@@ -3152,14 +3094,14 @@ private struct DescribedPhrase {
         return results
     }
 
-    /// The classic memes in the hybrid's order for the held face: templates with an index entry by score, then the
+    /// The classic memes in the emotion matcher's order for the held face: templates with an index entry by score, then the
     /// rest as the mood table orders them; pages of `templatePickSize`, wrapping around.
-    private func hybridTemplates(_ list: [MemeTemplate], query: HybridQuery, mood: Mood, page: Int) -> [MemeTemplate] {
+    private func emotionTemplates(_ list: [MemeTemplate], query: [Double], mood: Mood, page: Int) -> [MemeTemplate] {
         var scored: [(index: Int, score: Double)] = []
         var ranked = Set<Int>()
         for (i, template) in list.enumerated() {
-            if let entry = hybridIndexer.entry(for: template) {
-                scored.append((i, HybridMatcher.score(query: query, entry: entry)))
+            if let entry = emotionIndexer.entry(for: template) {
+                scored.append((i, EmotionMatcher.score(query: query, entry: entry)))
                 ranked.insert(i)
             }
         }
@@ -3174,10 +3116,10 @@ private struct DescribedPhrase {
         return (0..<size).map { list[order[(start + $0) % order.count]] }
     }
 
-    /// The templates the row shows for `query`: the hybrid's order for a held face, else `pickTemplates`.
+    /// The templates the row shows for `query`: the emotion matcher's order for a held face, else `pickTemplates`.
     private func templatePicks(for query: WebQuery, from list: [MemeTemplate], page: Int, fallback: Mood) -> [MemeTemplate] {
-        if let hybrid = templateHybridQuery, case let .mood(mood) = query {
-            return hybridTemplates(list, query: hybrid, mood: mood, page: page)
+        if let emotion = templateEmotionQuery, case let .mood(mood) = query {
+            return emotionTemplates(list, query: emotion, mood: mood, page: page)
         }
         return AppModel.pickTemplates(for: query, from: list, page: page, fallback: fallback)
     }
@@ -3485,24 +3427,24 @@ private struct DescribedPhrase {
     /// pose's words name (`pickTemplates`); the same words with another face's mood are another order, shown from its
     /// first page.
     private func showTemplates(for query: WebQuery, turningPage: Bool = false, fallback: Mood = .reaction,
-                               hybrid: HybridQuery? = nil) {
+                               emotion: [Double]? = nil) {
         guard showsTemplateRow else { return }
         var sameOrder: Bool
         switch query {
         case .described: sameOrder = fallback == templateFallback
         case .trending, .mood, .words: sameOrder = true
         }
-        // The hybrid's order and the mood table's are different orders, even for the same word.
-        sameOrder = sameOrder && (hybrid == nil) == (templateHybridQuery == nil)
+        // The emotion matcher's order and the mood table's are different orders, even for the same word.
+        sameOrder = sameOrder && (emotion == nil) == (templateEmotionQuery == nil)
         if query == templateQuery && sameOrder && (isTemplatesLoading || !templateResults.isEmpty) {
             if turningPage, !isTemplatesLoading, !query.isTyped, let list = templates.cachedList {
                 templatePage += 1
-                templateHybridQuery = hybrid
+                templateEmotionQuery = emotion
                 setTemplateResults(templatePicks(for: query, from: list, page: templatePage, fallback: templateFallback))
             }
             return
         }
-        templateHybridQuery = hybrid
+        templateEmotionQuery = emotion
         templateGeneration += 1
         let generation = templateGeneration
         templateTask?.cancel()
@@ -3529,8 +3471,8 @@ private struct DescribedPhrase {
                 if self.templateResults.isEmpty { self.templatesUnavailable = true }
                 return
             }
-            // A new or changed list: its templates are embedded for the hybrid matcher in the background.
-            self.syncHybridIndex()
+            // A new or changed list: its templates are read by the emotion model in the background.
+            self.syncEmotionIndex()
             self.setTemplateResults(self.templatePicks(for: query, from: list, page: self.templatePage,
                                                        fallback: fallback))
         }
@@ -3574,7 +3516,7 @@ private struct DescribedPhrase {
         templateTask = nil
         templatePage = 0
         templateFallback = .reaction
-        templateHybridQuery = nil
+        templateEmotionQuery = nil
         if !templateResults.isEmpty { templateResults = [] }
         if templateQuery != nil { templateQuery = nil }
         if isTemplatesLoading { isTemplatesLoading = false }
@@ -4313,7 +4255,7 @@ private struct DescribedPhrase {
     // MARK: - Library state
 
     private func libraryDidChange() {
-        syncHybridIndex()
+        syncEmotionIndex()
         guard isPanelVisible else { return }
         refreshGroups()
         refreshFooter()
@@ -4442,9 +4384,7 @@ private struct DescribedPhrase {
         searchReadout = nil
         cancelDescribing()
         describedPhrase = nil
-        cancelHybridQuery()
-        hybridQuery = nil
-        hybridRoute = nil
+        emotionRoute = nil
         cueHistory.reset()
         clearGiphyRow()
         showsGiphyRow = store.settings.webDiscoverEnabled && web.hasAPIKey

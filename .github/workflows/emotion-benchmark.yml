@@ -1,0 +1,100 @@
+name: Emotion benchmark
+
+# The full benchmark of the emotion matcher against the team's Python reference (bench.py's emotion model) on all 434
+# images: parity within the agreed bound, expression match@5 (benchmark boxes and Vision faces), the classic ranker
+# and each routing rule. Run by hand (Actions → Emotion benchmark → Run workflow), or by a push whose commit message
+# contains [full-benchmark]. Every push runs the 20-image parity check in ci.yml instead. The reference's output and
+# the downloaded images are cached between runs.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: emotion-benchmark-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  benchmark:
+    name: Full emotion benchmark
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[full-benchmark]')
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cache the emotion weights and tools
+        uses: actions/cache@v4
+        with:
+          path: |
+            build/.emotion-weights
+            build/.emotion-venv
+          key: emotion-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/emotion/requirements.txt', 'scripts/emotion/emotion_common.py') }}
+
+      - name: Emotion model
+        run: |
+          chmod +x scripts/build-emotion-model.sh
+          PYTHON="$(command -v python3.12)" ./scripts/build-emotion-model.sh build/EmotionModel
+
+      # The images, the reference's output and its decoded pixels: made again only when the reference changes.
+      - name: Cache the benchmark reference
+        id: reference
+        uses: actions/cache@v4
+        with:
+          path: |
+            build/benchmark-data
+            build/benchmark-reference.json
+            build/benchmark-pixels
+          key: emotion-reference-${{ hashFiles('scripts/emotion/*.py', 'scripts/emotion/benchmark/*', 'scripts/emotion/requirements.txt') }}
+
+      - name: Benchmark reference (Python)
+        if: steps.reference.outputs.cache-hit != 'true'
+        run: |
+          py=build/.emotion-venv/bin/python
+          "$py" -I scripts/emotion/fetch_benchmark_data.py --out build/benchmark-data
+          "$py" -I scripts/emotion/bench_reference.py --data build/benchmark-data --weights build/.emotion-weights \
+            --out build/benchmark-reference.json --dump-pixels build/benchmark-pixels
+
+      - name: Benchmark (Swift, release build)
+        env:
+          MEMEME_EMOTION_TEST_MODEL: ${{ github.workspace }}/build/EmotionModel
+          MEMEME_BENCHMARK_DATA: ${{ github.workspace }}/build/benchmark-data
+          MEMEME_BENCHMARK_REFERENCE: ${{ github.workspace }}/build/benchmark-reference.json
+          MEMEME_BENCHMARK_PIXELS: ${{ github.workspace }}/build/benchmark-pixels
+          MEMEME_BENCHMARK_OUT: ${{ github.workspace }}/build/emotion-benchmark.json
+          MEMEME_BENCHMARK_MODE: full
+        run: |
+          swift test -c release -Xswiftc -enable-testing --filter MemeMeAppTests.EmotionBenchmarkTests 2>&1 \
+            | tee build/emotion-benchmark.log
+          status=${PIPESTATUS[0]}
+          {
+            echo '### Emotion matcher benchmark'
+            echo '```'
+            grep 'EMOTION-BENCH' build/emotion-benchmark.log | grep -v 'report' || true
+            echo '```'
+            echo '```json'
+            cat "$MEMEME_BENCHMARK_OUT" 2>/dev/null || echo '{}'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+      - name: Upload the benchmark
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emotion-benchmark
+          path: |
+            build/emotion-benchmark.json
+            build/emotion-benchmark.log
+          if-no-files-found: ignore
