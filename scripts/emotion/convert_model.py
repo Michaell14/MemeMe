@@ -3,7 +3,7 @@
     python convert_model.py --weights WEIGHTS_DIR --out OUT_DIR
 
 Writes to OUT_DIR:
-  HSEmotion.mlpackage   HSEmotion enet_b0_8_best_vgaf (ONNX → PyTorch with onnx2torch → Core ML), fp32, input
+  HSEmotion.mlpackage   HSEmotion enet_b0_8_best_vgaf (ONNX → PyTorch with onnx2torch → Core ML), fp16, input
                         "image" [1, 3, 224, 224] (ImageNet-normalized RGB), output "logits" [1, 8]
   manifest.json         the weights' hash and the tools' versions
 
@@ -50,8 +50,8 @@ def convert_hsemotion(weights_dir, out_dir):
         inputs=[ct.TensorType(name="image", shape=(1, 3, 224, 224), dtype=np.float32)],
         outputs=[ct.TensorType(name="logits", dtype=np.float32)],
         convert_to="mlprogram",
-        # A small model: full precision costs ~16 MB and keeps the 8 probabilities within the parity bound easily.
-        compute_precision=ct.precision.FLOAT32,
+        # Half precision: ~8 MB in the app instead of ~16 MB; CI's parity check holds it to the reference (0.02).
+        compute_precision=ct.precision.FLOAT16,
         minimum_deployment_target=ct.target.macOS14,
     )
     mlmodel.short_description = "HSEmotion EfficientNet-B0 enet_b0_8_best_vgaf (8 AffectNet emotions)"

@@ -119,7 +119,7 @@ A held face is ranked by the **emotion model** from the team's benchmark (midter
 score = prob_sim(emotion(your face), emotion(meme))   emotion of the meme's largest face, else of the whole picture
 ```
 
-`prob_sim` is 1 − total variation distance. The model is HSEmotion EfficientNet-B0 (8 emotions), converted to Core ML at build time (about 16 MB in the app); [LICENSES.md](LICENSES.md) has its terms, and its weights are research-only. Faces are found with Apple Vision.
+`prob_sim` is 1 − total variation distance. The model is HSEmotion EfficientNet-B0 (8 emotions), converted to Core ML at build time (half precision, about 8 MB in the app); [LICENSES.md](LICENSES.md) has its terms, and its weights are research-only. Faces are found with Apple Vision.
 
 - **Every frame** runs Vision's face landmarks (they drive the hold, the glow and the editor) plus the emotion model on the face crop. Its top class gives the word beside the notch (surprise "shocked", happiness "happy", anger "angry", sadness "sad", disgust "disgusted", fear "scared", neutral and contempt "unimpressed"). It also fills the "Reading your face" meters and is the word GIPHY is searched for.
 - **When a face is held**, the reading the camera already made is the query: your memes and the classic memes are ranked by the score above at once, with no extra model pass. The classic memes keep their paging: the same word again shows the next ten of the new face's order.
