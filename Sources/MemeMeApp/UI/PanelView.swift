@@ -123,8 +123,7 @@ struct PanelView: View {
     }
 
     /// The word the camera's search went by, as a token in the field: where it came from (your face, your pose, or
-    /// sparkles when the on-device model named the pose), the word (an edit that changed it shows the old one struck
-    /// out), and × to say "not this face".
+    /// sparkles when the on-device model named the pose), the word, and × to say "not this face".
     private func faceToken(_ readout: MoodReadout) -> some View {
         let dismissable = model.canDismissCaughtFace
         return HStack(spacing: 5) {
@@ -132,17 +131,6 @@ struct PanelView: View {
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundColor(Theme.accent)
                 .accessibilityHidden(true)
-            if let replaced = model.replacedWord {
-                Text(verbatim: replaced)
-                    .font(.system(size: 13, weight: .medium))
-                    .strikethrough(true, color: Theme.mutedText)
-                    .foregroundColor(Theme.mutedText)
-                    .lineLimit(1)
-                Image(systemName: "arrow.right")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundColor(Theme.mutedText)
-                    .accessibilityHidden(true)
-            }
             Text(verbatim: readout.word)
                 .font(.system(size: 13, weight: .semibold))
                 .lineLimit(1)
@@ -170,7 +158,6 @@ struct PanelView: View {
         .overlay(Capsule().strokeBorder(Theme.glassEdge, lineWidth: 1))
         .opacity(model.holdProgress >= 0.05 ? 0.45 : 1)
         .animation(.easeOut(duration: 0.15), value: readout)
-        .animation(.easeOut(duration: 0.2), value: model.replacedWord)
         .fixedSize()
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: "Searching \(readout.word)"))
@@ -255,12 +242,6 @@ struct PanelView: View {
                     bottomBar
                 }
                 .animation(.spring(response: 0.3, dampingFraction: 0.85), value: model.clipNotice)
-            }
-            if model.faceEdit != nil {
-                Rectangle().fill(Theme.hairline).frame(height: 1)
-                FaceEditorView(model: model)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 14)
             }
             if model.footer != .hidden {
                 FooterView(model: model)

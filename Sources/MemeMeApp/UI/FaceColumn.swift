@@ -25,7 +25,7 @@ struct FaceColumn: View {
         VStack(alignment: .center, spacing: 14) {
             mirror
                 .padding(.top, 16)
-            if model.faceEdit == nil, let readout = model.readout {
+            if let readout = model.readout {
                 ReadoutCaption(readout: readout, detail: leanCaption)
             } else {
                 hint
@@ -44,7 +44,7 @@ struct FaceColumn: View {
     }
 
     private var showsMeters: Bool {
-        model.mode == .live && model.faceEdit == nil && !model.mirrorWeights.isEmpty
+        model.mode == .live && !model.mirrorWeights.isEmpty
     }
 
     // MARK: Meters
@@ -143,11 +143,6 @@ struct FaceColumn: View {
                     .offset(x: 2, y: 2)
             }
         }
-        .overlay(alignment: .bottomLeading) {
-            if model.canEditFace {
-                editButton
-            }
-        }
         .onChange(of: model.poseCatches) { _, _ in
             catchFlash = 1
             Task { @MainActor in
@@ -159,37 +154,12 @@ struct FaceColumn: View {
         }
     }
 
-    /// Opens the face editor (also ⌘E). Above the mirror, like the camera button.
-    private var editButton: some View {
-        Button {
-            model.openFaceEditor()
-        } label: {
-            Image(systemName: "slider.horizontal.3")
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundColor(Theme.text)
-                .frame(width: 28, height: 28)
-                .background(Circle().fill(Theme.glassFillStrong))
-                .overlay(Circle().strokeBorder(Theme.glassEdge, lineWidth: 1))
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .offset(x: -2, y: 2)
-        .help("Edit your face: push a feature further, or draw on it (⌘E)")
-        .accessibilityLabel("Edit your face")
-    }
-
     @ViewBuilder
     private var mirrorContent: some View {
         switch model.mode {
         case .live:
-            if model.faceEdit != nil {
-                // The editor's face below is the search now; the camera only shows you.
-                LiveMirror(camera: model.camera, weights: [:], highlighted: nil, onRegionClick: nil)
-                    .opacity(0.35)
-            } else {
-                LiveMirror(camera: model.camera, weights: model.mirrorWeights, highlighted: model.leanRegion,
-                           onRegionClick: model.showsFaceResults ? { model.leanOn($0) } : nil)
-            }
+            LiveMirror(camera: model.camera, weights: model.mirrorWeights, highlighted: model.leanRegion,
+                       onRegionClick: model.showsFaceResults ? { model.leanOn($0) } : nil)
         case .text:
             if model.showsFaceToken {
                 LiveMirror(camera: model.camera, weights: [:], highlighted: nil, onRegionClick: nil)

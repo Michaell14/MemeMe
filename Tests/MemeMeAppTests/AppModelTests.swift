@@ -702,33 +702,6 @@ final class AppModelTests: XCTestCase {
         XCTAssertFalse(model.handleEscape(), "With nothing to clear, Esc closes the panel")
     }
 
-    /// The editor refines a face the camera caught; without one (no camera in CI, nothing held yet) there is nothing
-    /// to edit, and every editor action does nothing. What the editor does is checked in FaceEditSessionTests
-    /// and FaceSketchTests.
-    @MainActor
-    func testTheFaceEditorNeedsACaughtFace() throws {
-        let sandbox = try TestSandbox()
-        defer { sandbox.remove() }
-        let model = try makeModel(in: sandbox, items: [])
-        model.panelWillShow(previousApp: nil)
-
-        XCTAssertFalse(model.canEditFace)
-        XCTAssertTrue(model.shownWeights.isEmpty)
-        XCTAssertNil(model.weightSummary)
-        model.openFaceEditor()
-        model.toggleFaceEditor()
-        XCTAssertNil(model.faceEdit)
-
-        model.beginFaceDrag(.lowerLip)
-        model.dragFace(by: SketchPoint(x: 0, y: 10), pointer: .zero)
-        model.endFaceDrag()
-        model.stepFaceWeight(.mouth, by: 1)
-        model.undoFaceEdit()
-        model.resetFaceEdit()
-        XCTAssertNil(model.faceEdit)
-        model.panelDidHide()
-    }
-
     // MARK: - Change Shortcut…
 
     @MainActor

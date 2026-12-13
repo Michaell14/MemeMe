@@ -442,8 +442,6 @@ final class PanelController: NSObject {
         static let c: UInt16 = 8
         static let x: UInt16 = 7
         static let a: UInt16 = 0
-        static let e: UInt16 = 14
-        static let z: UInt16 = 6
         static let s: UInt16 = 1
         static let f: UInt16 = 3
         static let k: UInt16 = 40
@@ -575,11 +573,6 @@ final class PanelController: NSObject {
         case KeyCode.a where hasCommand && flags.intersection([.control, .option, .shift]).isEmpty:
             return performTextCommand(event, action: #selector(NSText.selectAll(_:)))
 
-        case KeyCode.e where hasCommand && flags.intersection([.control, .option, .shift]).isEmpty:
-            // ⌘E: edit the face the camera caught, or go back to it.
-            model.toggleFaceEditor()
-            return nil
-
         case KeyCode.s where hasCommand && flags.intersection([.control, .option, .shift]).isEmpty:
             // ⌘S: add the focused tile to Favorites, or take it out.
             model.toggleSaveFocused()
@@ -589,11 +582,6 @@ final class PanelController: NSObject {
             // ⌘⌫ with nothing typed: delete the focused sticker, picture or GIF (it asks first). With text, the
             // field's own ⌘⌫.
             guard model.queryText.isEmpty, model.deleteFocused() else { return event }
-            return nil
-
-        case KeyCode.z where hasCommand && flags.intersection([.control, .option, .shift]).isEmpty && model.faceEdit != nil:
-            // ⌘Z in the face editor undoes the last change to the face; elsewhere it is the field's own undo.
-            model.undoFaceEdit()
             return nil
 
         default:

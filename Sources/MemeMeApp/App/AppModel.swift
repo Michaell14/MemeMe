@@ -105,8 +105,6 @@ private enum HintCopy {
     static let keepAction = "Keep it"
     static let keptAction = "Kept · Undo"
     static let backToFaceAction = "Back to your face"
-    /// Under the mirror while the face editor is open: the tiles follow your edit, not the camera.
-    static let editingTitle = "Searching your edit"
     static let cameraOffTitle = "No camera"
     static let cameraOffSubtitle = "Drop, paste or type instead."
     static let cameraOffAction = "Turn on camera"
@@ -373,12 +371,7 @@ private struct DescribedPhrase {
             queryTextWasEdited(previous: oldValue)
         }
     }
-    @Published private(set) var mode: PanelMode = .prompt {
-        didSet {
-            // The editor refines the face the camera caught: leaving the camera's search closes it.
-            if mode != .live, faceEdit != nil { endFaceEdit() }
-        }
-    }
+    @Published private(set) var mode: PanelMode = .prompt
     /// Your things for the source showing, best first (≤ Theme.resultLimit): every kind in All Sources, else the
     /// source's.
     @Published private(set) var results: [RankedResult] = []
@@ -433,17 +426,13 @@ private struct DescribedPhrase {
     @Published private(set) var templatesUnavailable: Bool = false
     /// Web Discover is on (checked each time the panel opens); no key needed.
     @Published private(set) var showsTemplateRow: Bool = false
-    /// The word the camera's search went by (or the edited face's, while the face editor is open), beside the notch
+    /// The word the camera's search went by, beside the notch
     /// and under the mirror instead of the hint while live; nil when the hint should show (nothing read yet, or the
     /// face a word came from lost).
     @Published private(set) var readout: MoodReadout?
-    /// The face editor, open while you edit the face the camera caught; nil otherwise.
-    @Published private(set) var faceEdit: FaceEditSession?
-    /// How much each part of the face counts in the search showing (the editor's weights, else the automatic ones):
+    /// How much each part of the face counts in the search showing (the automatic weights, or leaning on a part):
     /// the mirror's glow and its caption. Empty without a face search.
     @Published private(set) var shownWeights: [FaceRegion: Double] = [:]
-    /// The word an edit just replaced: beside the notch, struck out before the new one for a moment.
-    @Published private(set) var replacedWord: String?
     @Published private(set) var hint = PanelHint(title: HintCopy.promptTitle, subtitle: HintCopy.promptSubtitle, actionTitle: nil, action: nil)
     @Published private(set) var footer: FooterState = .hidden
     @Published private(set) var showSetupCard: Bool = false
@@ -531,8 +520,6 @@ private struct DescribedPhrase {
     /// Typed words go to GIPHY once typing pauses this long (each search counts against GIPHY's hourly limit).
     private static let giphyTypingPauseNanoseconds: UInt64 = 600_000_000
     private static let newRingNanoseconds: UInt64 = 600_000_000
-    /// How long the word an edit replaced stays struck out beside the new one.
-    private static let replacedWordNanoseconds: UInt64 = 2_000_000_000
     private static let saveDelayNanoseconds: UInt64 = 2_000_000_000
     private static let cameraPromptDelay: TimeInterval = 0.6
     private static let faceMissingDelay: TimeInterval = 1.5
@@ -603,8 +590,6 @@ private struct DescribedPhrase {
     private var shownSummaryID: UUID?
 
     private var textDebounceTask: Task<Void, Never>?
-    /// Clears `replacedWord` a moment after an edit changed the word.
-    private var replacedWordTask: Task<Void, Never>?
     private var giphyTask: Task<Void, Never>?
     private var giphyGeneration = 0
     private var giphyWordsTask: Task<Void, Never>?
@@ -1032,7 +1017,6 @@ private struct DescribedPhrase {
             faceSearchOn = false
             if leanRegion != nil { leanRegion = nil }
             cancelClip()
-            endFaceEdit()
             tracker.reset()
             earlyMood.reset()
             cancelDescribing()
@@ -1064,7 +1048,7 @@ private struct DescribedPhrase {
     func leanOn(_ region: FaceRegion) {
         guard faceSearchOn else { return }
         leanRegion = leanRegion == region ? nil : region
-        if resultSource == .expression && faceEdit == nil {
+        if resultSource == .expression {
             runExpressionSearch(animate: false)
         }
         refreshHint()
@@ -1393,10 +1377,6 @@ private struct DescribedPhrase {
         }
         // The You're-set card closes with the panel.
         if showSetupCard { return false }
-        if faceEdit != nil {
-            closeFaceEditor()
-            return true
-        }
         let hadText = !queryText.isEmpty || mode == .text || naming != nil
         let hadQueryImage = mode == .image || mode == .moreLike
         guard hadText || hadQueryImage else {
@@ -1412,8 +1392,7 @@ private struct DescribedPhrase {
 
     /// Space with an empty search field: the current face (or a gesture hiding it) becomes the query, even a neutral one.
     func snap() {
-        // While you edit, the camera's face waits: Space does nothing until you go back to it.
-        guard mode == .live, !showSetupCard, faceEdit == nil, tracker.snap() else { return }
+        guard mode == .live, !showSetupCard, tracker.snap() else { return }
         if holdProgress != 0 { holdProgress = 0 }
         let previousPose = heldPose
         runExpressionSearch(animate: true, newQuery: true)
@@ -1433,10 +1412,6 @@ private struct DescribedPhrase {
     }
 
     func backToFace() {
-        if faceEdit != nil {
-            closeFaceEditor()
-            return
-        }
         guard mode == .moreLike || mode == .image || mode == .text else { return }
         clearTextState()
         returnToFace()
@@ -1451,7 +1426,7 @@ private struct DescribedPhrase {
 
     /// A face is being held toward the first search: the camera's glow shows what it reads.
     var isReadingFace: Bool {
-        faceSearchOn && resultSource == .recent && faceEdit == nil && mode == .live && holdProgress >= 0.05
+        faceSearchOn && resultSource == .recent && mode == .live && holdProgress >= 0.05
     }
 
     /// The mirror's glow: what counts in the face search showing, else what is read in the face being held.
@@ -1475,7 +1450,7 @@ private struct DescribedPhrase {
 
     /// The × on the word in the search field: the camera caught a face, and nothing else covers it.
     var canDismissCaughtFace: Bool {
-        mode == .live && resultSource == .expression && faceEdit == nil && tracker.query != nil
+        mode == .live && resultSource == .expression && tracker.query != nil
     }
 
     /// The × on the word in the search field: not this face. The panel goes back to your recent and frequent picks
@@ -1485,7 +1460,6 @@ private struct DescribedPhrase {
         tracker.reset()
         earlyMood.reset()
         cancelDescribing()
-        clearReplacedWord()
         if holdProgress != 0 { holdProgress = 0 }
         clearGiphyRow()
         showTemplates(for: .trending)
@@ -1956,140 +1930,6 @@ private struct DescribedPhrase {
         return true
     }
 
-    // MARK: - Face editor
-
-    /// The face editor can open: the camera's search shows a face (not a pose alone) and nothing covers it.
-    var canEditFace: Bool {
-        mode == .live && !capture.isBusy && !showSetupCard && faceEdit == nil && !shownWeights.isEmpty
-    }
-
-    /// "mostly your brows", "your whole face"…: what counts in the face search showing; nil without one.
-    var weightSummary: String? {
-        shownWeights.isEmpty ? nil : FeatureWeights.summary(of: shownWeights)
-    }
-
-    /// Opens the face editor on the face the camera caught (the button on the mirror, a click on it, ⌘E). The camera
-    /// keeps showing you but stops searching until you go back to your face.
-    func openFaceEditor() {
-        guard canEditFace, let query = tracker.query,
-              let session = FaceEditSession(query: query, baseline: tracker.baseline) else { return }
-        faceEdit = session
-        clearReplacedWord()
-        tracker.clearHold()
-        if holdProgress != 0 { holdProgress = 0 }
-        earlyMood.reset()
-        runExpressionSearch(animate: false)
-        refreshHint()
-    }
-
-    /// ⌘E: opens the editor, or goes back to your face when it is open.
-    func toggleFaceEditor() {
-        if faceEdit != nil {
-            closeFaceEditor()
-        } else {
-            openFaceEditor()
-        }
-    }
-
-    /// "Back to your face" (or Esc): the edits go, the face the camera caught is searched again, and the camera's next
-    /// face replaces it as before.
-    func closeFaceEditor() {
-        guard faceEdit != nil else { return }
-        endFaceEdit()
-        if mode == .live, tracker.query != nil {
-            runExpressionSearch(animate: false)
-        }
-        refreshHint()
-    }
-
-    /// Takes hold of a handle on the editor's face.
-    func beginFaceDrag(_ handle: FaceHandle) {
-        guard var edit = faceEdit else { return }
-        edit.beginDrag(handle)
-        faceEdit = edit
-    }
-
-    /// The pointer moved `movement` since the drag began and is at `pointer` (the drawing's space, 200 × 200). Your
-    /// memes re-rank at once; the web rows wait until you let go (`endFaceDrag`), so GIPHY's hourly limit lasts.
-    func dragFace(by movement: SketchPoint, pointer: SketchPoint) {
-        guard var edit = faceEdit, edit.draggedHandle != nil else { return }
-        edit.drag(by: movement, pointer: pointer)
-        guard edit != faceEdit else { return }
-        faceEdit = edit
-        runExpressionSearch(animate: false, settled: false)
-        refreshHint()
-    }
-
-    /// A pinch on a part whose ring is held (`beginFaceDrag(.ring(_:))`).
-    func pinchFace(by magnification: Double) {
-        guard var edit = faceEdit, edit.draggedHandle != nil else { return }
-        edit.pinch(by: magnification)
-        guard edit != faceEdit else { return }
-        faceEdit = edit
-        runExpressionSearch(animate: false, settled: false)
-        refreshHint()
-    }
-
-    /// Lets go: the web rows follow the word the face settled on.
-    func endFaceDrag() {
-        guard var edit = faceEdit, edit.draggedHandle != nil else { return }
-        edit.endDrag()
-        faceEdit = edit
-        runExpressionSearch(animate: false)
-        refreshHint()
-    }
-
-    /// − and + beside a part.
-    func stepFaceWeight(_ region: FaceRegion, by delta: Int) {
-        guard var edit = faceEdit else { return }
-        edit.step(region, by: delta)
-        guard edit != faceEdit else { return }
-        faceEdit = edit
-        runExpressionSearch(animate: false)
-        refreshHint()
-    }
-
-    /// ⌘Z, or Undo in the editor.
-    func undoFaceEdit() {
-        guard var edit = faceEdit, edit.undo() else { return }
-        faceEdit = edit
-        runExpressionSearch(animate: false)
-        refreshHint()
-    }
-
-    /// Reset: back to the face as it was caught (Undo brings the edits back).
-    func resetFaceEdit() {
-        guard var edit = faceEdit else { return }
-        edit.reset()
-        guard edit != faceEdit else { return }
-        faceEdit = edit
-        runExpressionSearch(animate: false)
-        refreshHint()
-    }
-
-    /// Closes the editor without searching again (the panel closes, the mode changes, the capture view opens).
-    private func endFaceEdit() {
-        if faceEdit != nil { faceEdit = nil }
-        clearReplacedWord()
-    }
-
-    /// An edit changed the word: the old one shows struck out beside the new one for a moment.
-    private func noteReplacedWord(_ word: String) {
-        replacedWord = word
-        replacedWordTask?.cancel()
-        replacedWordTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: AppModel.replacedWordNanoseconds)
-            guard !Task.isCancelled, let self else { return }
-            self.replacedWord = nil
-        }
-    }
-
-    private func clearReplacedWord() {
-        replacedWordTask?.cancel()
-        replacedWordTask = nil
-        if replacedWord != nil { replacedWord = nil }
-    }
-
     /// Searches with a dropped or pasted image. The image is never saved unless the user keeps it.
     func search(withImageAt url: URL) {
         clearTextState()
@@ -2355,7 +2195,7 @@ private struct DescribedPhrase {
 
     /// Clip me (the ✂ island, ⌥S, ⇧Space, the chip under the mirror) clips your reaction while face search reads you.
     var canClip: Bool {
-        faceSearchOn && mode == .live && camera.isRunning && !showSetupCard && faceEdit == nil && !isCutting
+        faceSearchOn && mode == .live && camera.isRunning && !showSetupCard && !isCutting
     }
 
     /// Shutter down: a short press takes a still, holding records a moving sticker (up to 3 s). Returns false when
@@ -2733,9 +2573,8 @@ private struct DescribedPhrase {
             faceMissing = false
             warmPoseNamer()
         }
-        // In text, image and more-like modes the camera only feeds the (dimmed) mirror; while the face editor is
-        // open, only the dimmed mirror.
-        guard mode == .live, faceEdit == nil else {
+        // In text, image and more-like modes the camera only feeds the (dimmed) mirror.
+        guard mode == .live else {
             earlyMood.reset()
             standingBack.reset()
             return
@@ -2935,36 +2774,28 @@ private struct DescribedPhrase {
     /// `newQuery`: the tracker just caught a new face (or Space snapped one), so web rows already showing its mood turn
     /// to their next GIFs and templates; re-showing the same face (Esc, library changes) leaves them as they are.
     ///
-    /// While the face editor is open the search is the edited face (`FaceEditSession.sample`) with the editor's
-    /// weights, and its word the edited face's (tears drawn: "crying"). `settled` false (a drag in progress): your
-    /// memes and the readout follow at once, the web rows wait for the drag to end.
-    ///
     /// A clear gesture with no word of its own (`PoseDescription.of`) is searched by the words describing it instead of
     /// the face's mood: the on-device model's name for it, else the rule's phrase ("flexing", "rock on"). Your memes are
     /// ranked at once with the words known now (`heldPoseWords`). When the model can name the pose and was never asked
     /// about it, the web rows wait for its answer (`describe`, at most `PoseNamer.timeout`): the GIPHY row shows it is
     /// loading, the classic memes keep what they show. Re-showing the same query searches the words found for it
     /// (`describedPhrase`) and never asks again.
-    private func runExpressionSearch(animate: Bool, newQuery: Bool = false, settled: Bool = true) {
-        let edit = faceEdit
-        // The emotion matcher ranks a held face unless a pose or a face detail is clear, the face was edited (the
-        // editor's seven numbers and per-part weights are the classic ranker's query, not a reading of the face) or
-        // the search leans on a part (per-part weights again).
-        let emotionSample = (usesEmotionMatcher && edit?.isEdited != true && leanRegion == nil)
+    private func runExpressionSearch(animate: Bool, newQuery: Bool = false) {
+        // The emotion matcher ranks a held face unless a pose or a face detail is clear, or the search leans on a part
+        // (per-part weights are the classic ranker's query, not a reading of the face).
+        let emotionSample = (usesEmotionMatcher && leanRegion == nil)
             ? tracker.query.flatMap { routesToEmotion($0) ? $0 : nil }
             : nil
-        guard let sample = emotionSample ?? edit?.sample ?? tracker.query else {
+        guard let sample = emotionSample ?? tracker.query else {
             showRecentResults()
             return
         }
         resultSource = .expression
-        let previousWord = searchReadout?.word
         // Leaning on a part: the word is read from it alone, and it counts most below.
-        let lean = edit == nil ? leanRegion : nil
+        let lean = leanRegion
         let wordSample = lean.map { FaceLean.sample(sample, leaningOn: $0, baseline: tracker.baseline) } ?? sample
         // A clear face detail keeps its word ("smirk") whatever ranks it; else the emotion model's top class.
         let mood = emotionSample.map { EmotionRouting.mood(for: $0, baseline: tracker.baseline, emotion: true, cueHeld: false) }
-            ?? edit?.mood(baseline: tracker.baseline)
             ?? MoodClassifier.mood(for: wordSample.face, pose: wordSample.pose, shape: wordSample.shape,
                                    baseline: tracker.baseline)
         let badge = PoseBadge.of(sample, baseline: tracker.baseline)
@@ -2989,27 +2820,18 @@ private struct DescribedPhrase {
             // No face and no pose word reads "reaction": nothing worth showing.
             searchReadout = mood == .reaction ? nil : MoodReadout(word: mood.label, source: .face)
         }
-        if edit != nil, let previousWord, let word = searchReadout?.word, word != previousWord {
-            noteReplacedWord(previousWord)
-        }
-        let weights: FeatureWeights
-        if let edit {
-            weights = edit.featureWeights(baseline: tracker.baseline)
-        } else {
-            let deviation = sample.face.map { tracker.baseline.deviation(of: $0) } ?? [:]
-            let automatic = FeatureWeights.automatic(deviation: deviation, poseStrength: sample.pose?.gestureStrength ?? 0)
-            weights = lean.map { FaceLean.weights(automatic, leaningOn: $0) } ?? automatic
-        }
+        let deviation = sample.face.map { tracker.baseline.deviation(of: $0) } ?? [:]
+        let automatic = FeatureWeights.automatic(deviation: deviation, poseStrength: sample.pose?.gestureStrength ?? 0)
+        let weights = lean.map { FaceLean.weights(automatic, leaningOn: $0) } ?? automatic
         currentWeights = weights
         let shown: [FaceRegion: Double] = sample.face == nil
             ? [:]
-            : (edit?.weightValues ?? [.brows: weights.brows, .eyes: weights.eyes, .mouth: weights.mouth])
+            : [.brows: weights.brows, .eyes: weights.eyes, .mouth: weights.mouth]
         if shownWeights != shown { shownWeights = shown }
         if let emotion = emotionSample?.emotion {
             // The camera already read the held face's emotion: everything ranks at once.
             searchGeneration += 1
             setResults(emotionRanked(sourceItems, query: emotion), animateNew: animate, resetFocus: true)
-            guard settled else { return }
             showGiphy(for: .mood(mood), turningPage: newQuery)
             showTemplates(for: .mood(mood), turningPage: newQuery, emotion: emotion)
             return
@@ -3022,8 +2844,6 @@ private struct DescribedPhrase {
         let ranked = ranker.rank(sourceItems, query: .expression(sample, weights: weights, words: phraseWords),
                                  people: store.people, limit: limit, capsFriends: source != .myStickers)
         setResults(ranked, animateNew: animate, resetFocus: true)
-        // A drag in progress: the web rows follow the word you let go on.
-        guard settled else { return }
         guard let description = describedPose, let described = poseWords else {
             showGiphy(for: .mood(mood), turningPage: newQuery)
             showTemplates(for: .mood(mood), turningPage: newQuery)
@@ -4313,10 +4133,10 @@ private struct DescribedPhrase {
     }
 
     /// The search's word while live, unless the face it came from (alone or with a pose) is lost: then the hint says
-    /// so. While the face editor is open it is the edited face's word (the camera isn't searching).
+    /// so.
     private func computeReadout() -> MoodReadout? {
         guard mode == .live, let searchReadout else { return nil }
-        if faceEdit == nil, searchReadout.source != .pose && faceMissing {
+        if searchReadout.source != .pose && faceMissing {
             return nil
         }
         return searchReadout
@@ -4331,10 +4151,6 @@ private struct DescribedPhrase {
         case .warming:
             return PanelHint(title: HintCopy.warmingTitle, subtitle: HintCopy.warmingSubtitle, actionTitle: nil, action: nil)
         case .live:
-            if faceEdit != nil {
-                return PanelHint(title: HintCopy.editingTitle, subtitle: nil, actionTitle: HintCopy.backToFaceAction,
-                                 action: .backToFace)
-            }
             if faceMissing {
                 // Standing back, the face is too small to read: that's fine, the pose is read.
                 if standingBack.isStandingBack {
@@ -4391,7 +4207,6 @@ private struct DescribedPhrase {
         showsKlipy = store.settings.webDiscoverEnabled && klipy.hasAPIKey
         clearTemplateRow()
         showsTemplateRow = store.settings.webDiscoverEnabled
-        endFaceEdit()
         if !shownWeights.isEmpty { shownWeights = [:] }
         if holdProgress != 0 { holdProgress = 0 }
         if !newResultIDs.isEmpty { newResultIDs = [] }
