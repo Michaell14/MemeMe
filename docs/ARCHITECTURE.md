@@ -608,47 +608,43 @@ Scoring (binding):
 - **moreLike(L)**: exclude `L.id`; `score = 0.6·fp + 0.3·fs + 0.1·(1 - |item.intensity - L.intensity|)` (fp/fs as above, comparing to L).
 - **recent(app)**: items whose ids appear in `recents` (in that order, meme or maybe tier), then fill up to `limit` with own meme-tier items by `lastSentAt` desc, then `addedAt` desc. Score 1.
 
-### HybridMatcher.swift, HybridIndex.swift, HybridImage.swift
+### EmotionMatcher.swift, EmotionIndex.swift, RGBImage.swift
 
-The benchmarked hybrid matcher (README "How matching works"; reference: `scripts/hybrid/bench_reference.py`, bench.py's B/32 rows).
+The emotion matcher (README "How matching works"; reference: `scripts/emotion/bench_reference.py`, bench.py's "Emotion model (HSEmotion)" row).
 
 ```swift
-public enum HybridMatcher {
-    public static let expressionWeight = 0.2, zeroShotScale = 100.0, embeddingSize = 512
+public enum EmotionMatcher {
     public static func probSim(_ a: [Double], _ b: [Double]) -> Double     // 1 − ½ Σ|a − b|; 0 when sizes differ
-    public static func visual(_ q: [Float], _ m: [Float]) -> Double         // (q·m + 1) / 2
-    public static func expression(query: HybridQuery, entry: HybridIndexEntry) -> Double   // emo if entry.hasFace, else zs
-    public static func score(query:entry:weight: = expressionWeight) -> Double             // (1 − w)·visual + w·expression
+    public static func score(query: [Double], entry: EmotionIndexEntry) -> Double   // probSim(query, entry.emo)
     public static func rank(_:query:) -> [(entry, score)]                   // best first, ties in the order given
-    public static func softmax(_:), l2Normalized(_:), zeroShot(embedding:prompts:)        // softmax(scale · e · Tᵀ)
+    public static func softmax(_:)
 }
-public struct HybridQuery { full: [Float]; emotion: [Double] /* 8 */; zeroShot: [Double] /* 7 */ }
 public enum HSEmotionClass: Int { anger, contempt, disgust, fear, happiness, neutral, sadness, surprise; var mood: Mood }
     // surprise .shocked, happiness .happy, anger .angry, sadness .sad, disgust .disgusted, fear .scared, neutral/contempt .unimpressed
-public struct EmotionPrompts: Codable { classes; prompts; scale; embeddings: [[Float]] /* 7 × 512 */; static func load(from:) }
-public enum HybridRouting {
-    static let unrepresentableCues: Set<FaceCues.Cue>         // tongueOut, wink, pucker, eyeRoll: the hybrid can't see them
-    static let routedCues: Set<FaceCues.Cue>                  // [] : only a clear pose routes (held details cost 3.2 points)
+public enum EmotionRouting {
+    static let unrepresentableCues: Set<FaceCues.Cue>         // tongueOut, wink, pucker, eyeRoll: the model can't see them
+    static let routedCues: Set<FaceCues.Cue>                  // [] : only a clear pose routes
     static let cueHoldDuration: TimeInterval                  // PeakHoldConfig().holdDuration (0.3 s)
-    static func usesHybrid(_ sample:, baseline:, cueHeld: Bool = true, routing: = routedCues) -> Bool
+    static func usesEmotion(_ sample:, baseline:, cueHeld: Bool = true, routing: = routedCues) -> Bool
                                                               // a face with 8 emotion numbers, no PoseBadge, and not a clear
                                                               // routed cue that was held
-    static func mood(for:baseline:hybrid:cueHeld:) -> Mood    // a clear pose's or cue's word (MoodClassifier) whatever ranks;
-                                                              // else HSEmotion's top class when usesHybrid
+    static func mood(for:baseline:emotion:cueHeld:) -> Mood   // a clear pose's or cue's word (MoodClassifier) whatever ranks;
+                                                              // else HSEmotion's top class when usesEmotion
 }
 public struct CueHistory {                                    // each frame's clear cue, last 3 s (AppModel)
     mutating func observe(_ cue:, at:); func isHeld(_ cue:, at:, for: = cueHoldDuration) -> Bool   // unbroken run ≥ duration − one frame
 }
-public enum MatchingModel: String { case hybrid, classic }  // AppSettings.matchingModel (default .hybrid, lenient)
-public struct HybridIndexEntry: Codable { key; contentHash; clipFull: [Float] /* FloatCoding */; hasFace; emo: [Double]?; zs }
-public struct HybridIndex: Codable {                         // hybrid-index.json beside library.json
-    static let currentModelRevision, fileName; var modelRevision; entries by key (item id, or "imgflip:<id>")
-    static func load(from:) -> HybridIndex                   // empty when missing, damaged or another revision
+public enum MatchingModel: String { case emotion, classic; init?(name:) }  // AppSettings.matchingModel (default .emotion,
+                                                              // lenient; "hybrid" from earlier versions reads as .emotion)
+public struct EmotionIndexEntry: Codable { key; contentHash; hasFace; emo: [Double] /* 8: the largest face's, else the picture's */ }
+public struct EmotionIndex: Codable {                        // emotion-index.json beside library.json
+    static let currentModelRevision, fileName, legacyFileName /* hybrid-index.json, deleted at launch */
+    var modelRevision; entries by key (item id, or "imgflip:<id>")
+    static func load(from:) -> EmotionIndex                  // empty when missing, damaged or another revision
     func save(to:) throws; mutating func upsert(_:), remove(_:), retain(keys:where:); func needsIndexing(key:contentHash:)
 }
 public struct RGBImage { width, height, pixels /* RGB8 */; cropped(to:); resizedBicubic(width:height:) /* Pillow's, to the byte */ }
-public enum HybridPreprocess {
-    static func clipInput(_:) -> [Float]       // short side → 224 (torchvision truncates the long side), center crop, CLIP mean/std, CHW
+public enum EmotionPreprocess {
     static func emotionInput(_:) -> [Float]    // straight to 224 × 224, ImageNet mean/std, CHW
     static func faceCrop(x1:y1:x2:y2:imageWidth:imageHeight:) -> PixelRect?   // bench.py: ≥ 12 px, + 15 % of the larger side, clipped, rounded half to even
     static func faceCrop(visionBox:y:width:height:imageWidth:imageHeight:) -> PixelRect?
@@ -1090,13 +1086,13 @@ enum ImageAnalyzer {
 ```
 Requests per frame: `VNDetectFaceLandmarksRequest` (the largest face's features, and its `FaceShape` with the frame drawn by `RGBAPixels` when it has a face), `VNDetectHumanBodyPoseRequest` (the body whose head is in the largest face's box), `VNDetectHumanHandPoseRequest` (up to 4 hands, only when a wrist was seen); no pose for frames under 128 px on the short side. The pose kept is that of the frame with the clearest gesture when it is ≥ 0.3 and clearer than the chosen frame's; per image once: `VNGenerateImageFeaturePrintRequest`, `VNClassifyImageRequest` (top labels with confidence ≥ 0.3, at most 8), `VNRecognizeTextRequest` (`.fast`, no language correction, joined, ≤ 200 chars) when `includeText`. Intensity uses `RestingBaseline()` (population neutral).
 
-### Vision/HybridModels.swift, Library/HybridIndexer.swift
+### Vision/EmotionModel.swift, Library/EmotionIndexer.swift
 
-- `HybridModels` (`@unchecked Sendable`, predictions locked per model): `CLIPImage` and `HSEmotion` (.mlmodelc in Contents/Resources/Hybrid, or .mlpackage / .mlmodelc in `$MEMEME_HYBRID_MODELS`) and `emotion_prompts.json`; `shared` (nil without models), `clipEmbedding(_ RGBImage) -> [Float]` (normalized), `emotion(_ RGBImage) -> [Double]` (softmax), `zeroShot(_:)`, `warmUp()`.
-- `HybridAnalyzer`: `rgbImage(from: CGImage)` (sRGB, alpha dropped), `largestFaceCrop(in:)` (`VNDetectFaceRectanglesRequest`) / `largestFaceCrop(_ faces:imageWidth:imageHeight:)`, `firstFrame(of:)` (frame 0, EXIF-oriented, ≤ 4096 px), `entry(for:…)`, `query(frame:faceCrop:emotion:models:)` (CLIP of the frame and of the crop).
-- `CameraController.setHybridModels(_:)`: each analyzed frame with a face gets HSEmotion on the largest face's crop (the landmarks request's boxes) as `sample.emotion`, and the last 1.5 s of such frames are kept for `heldFrame(at: timestamp) async -> HeldFrame?`.
-- `HybridIndexer` (`@MainActor`): `activate(models:index:)`, `sync(items:)` (kinds other than .web, tiers other than .skipped; newest first), `sync(templates:download:)`, `entry(for: LibraryItem / MemeTemplate)` (nil when the content hash differs), `saveNow()`. One item at a time at utility priority, waiting while `shouldDeferBackgroundWork`; saved at most every 10 s and at the end.
-- `AppModel`: `start` loads the models and index off the main actor (only with `matchingModel == .hybrid`; `defaults MatchingModel` overrides the setting at launch). `runExpressionSearch` takes the hybrid path when `HybridRouting.usesHybrid(tracker.query, cueHeld:)` (held: `CueHistory.isHeld` over the frames around the query; decided once per query) the editor has no edits and the search leans on no part (`leanRegion`): the word and GIPHY at once, then (after the CLIP passes, cached per query timestamp) your memes by `HybridMatcher.score` (meme tier, at most 2 friend stickers outside My Stickers, items not yet indexed after them by `Ranker`), and the classic memes in the hybrid's order (then the mood table's), paged as before. Otherwise everything is as before. Index syncs: start, panel open, library changes (also with the panel closed), a sticker made (`showMadeSticker`: Clip me, Make emoji), a new Imgflip list; screen cuts at the next panel open.
+- `EmotionModel` (`@unchecked Sendable`, predictions locked): `HSEmotion` (.mlmodelc in Contents/Resources/Emotion, or .mlpackage / .mlmodelc in `$MEMEME_EMOTION_MODEL`); `shared` (nil without the model), `emotion(_ RGBImage) -> [Double]` (softmax), `warmUp()`.
+- `EmotionAnalyzer`: `rgbImage(from: CGImage)` (sRGB, alpha dropped), `largestFaceCrop(in:)` (`VNDetectFaceRectanglesRequest`) / `largestFaceCrop(_ faces:imageWidth:imageHeight:)`, `firstFrame(of:)` (frame 0, EXIF-oriented, ≤ 4096 px), `entry(for:…)`.
+- `CameraController.setEmotionModel(_:)`: each analyzed frame with a face gets HSEmotion on the largest face's crop (the landmarks request's boxes, read straight from the pixel buffer) as `sample.emotion`. No frames are kept.
+- `EmotionIndexer` (`@MainActor`): `activate(model:index:)`, `sync(items:)` (kinds other than .web, tiers other than .skipped; newest first), `sync(templates:download:)`, `entry(for: LibraryItem / MemeTemplate)` (nil when the content hash differs), `saveNow()`. One item at a time at utility priority, waiting while `shouldDeferBackgroundWork`; saved at most every 10 s and at the end.
+- `AppModel`: `start` loads the model and index off the main actor (only with `matchingModel == .emotion`; `defaults MatchingModel` overrides the setting at launch) and deletes `hybrid-index.json`. `runExpressionSearch` takes the emotion path when `EmotionRouting.usesEmotion(tracker.query, cueHeld:)` (held: `CueHistory.isHeld` over the frames around the query; decided once per query), the editor has no edits and the search leans on no part (`leanRegion`): at once, the word and GIPHY, your memes by `EmotionMatcher.score` with the query's own `emotion` (meme tier, at most 2 friend stickers outside My Stickers, items not yet indexed after them by `Ranker`), and the classic memes in the emotion order (then the mood table's), paged as before. Otherwise everything is as before. Index syncs: start, panel open, library changes (also with the panel closed), a sticker made (`showMadeSticker`: Clip me, Make emoji), a new Imgflip list; screen cuts at the next panel open.
 
 ### Vision/ThumbnailCache.swift
 

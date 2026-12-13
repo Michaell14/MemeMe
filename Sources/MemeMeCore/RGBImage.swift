@@ -1,6 +1,6 @@
 import Foundation
 
-/// An 8-bit RGB picture, rows top-down, the way the benchmark's PIL images hold it. The hybrid matcher's
+/// An 8-bit RGB picture, rows top-down, the way the benchmark's PIL images hold it. The emotion model's
 /// preprocessing works on this so it can copy PIL and torchvision step by step (and be tested off the Mac).
 public struct RGBImage: Equatable, Sendable {
     public let width: Int
@@ -117,29 +117,14 @@ public struct PixelRect: Equatable, Sendable {
     public var height: Int { y1 - y0 }
 }
 
-/// The two models' inputs, exactly as the benchmark made them.
-public enum HybridPreprocess {
+/// HSEmotion's input and face crop, exactly as the benchmark made them.
+public enum EmotionPreprocess {
     public static let side = 224
-    public static let clipMean: [Float] = [0.48145466, 0.4578275, 0.40821073]
-    public static let clipStd: [Float] = [0.26862954, 0.26130258, 0.27577711]
     public static let imageNetMean: [Float] = [0.485, 0.456, 0.406]
     public static let imageNetStd: [Float] = [0.229, 0.224, 0.225]
     /// Boxes narrower or shorter than this are ignored, as the benchmark's detector did.
     public static let minimumFaceSide = 12
     public static let faceMargin = 0.15
-
-    /// open_clip's transform: the shorter side to 224 (bicubic; torchvision truncates the longer side), a centered
-    /// 224 × 224 crop (torchvision rounds its offset half to even), CLIP's mean and std.
-    public static func clipInput(_ image: RGBImage) -> [Float] {
-        let short = min(image.width, image.height), long = max(image.width, image.height)
-        let newLong = Int(Double(side) * Double(long) / Double(short))
-        let (w, h) = image.width <= image.height ? (side, newLong) : (newLong, side)
-        let resized = image.resizedBicubic(width: w, height: h)
-        let top = Int((Double(h - side) / 2).rounded(.toNearestOrEven))
-        let left = Int((Double(w - side) / 2).rounded(.toNearestOrEven))
-        let crop = resized.cropped(to: PixelRect(x0: left, y0: top, x1: left + side, y1: top + side))
-        return crop.normalizedCHW(mean: clipMean, std: clipStd)
-    }
 
     /// HSEmotion's input: straight to 224 × 224 (bicubic, no padding), ImageNet's mean and std.
     public static func emotionInput(_ face: RGBImage) -> [Float] {

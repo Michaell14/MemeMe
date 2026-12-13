@@ -1,12 +1,12 @@
 """Downloads the benchmark's images (never committed): the 209 memegen templates and the 225 sampled face photos.
 
-    python fetch_benchmark_data.py --out DATA_DIR [--sample N] [--queries-only]
+    python fetch_benchmark_data.py --out DATA_DIR [--sample N]
 
 Writes DATA_DIR/gallery/<id>.<ext> (memegen's blank templates, as bench.py's gallery.csv names them) and
 DATA_DIR/queries/<file> (muxspace/facial_expressions), and copies the CSVs next to them in bench.py's layout.
 Missing downloads are reported and skipped, as bench.py skips query files that don't exist.
 --sample N keeps N templates and N photos, evenly spread over the lists (CI's parity check on every push), and writes
-CSVs listing only those; --queries-only leaves the templates out (the speed script needs face photos only).
+CSVs listing only those.
 """
 import argparse
 import csv
@@ -45,7 +45,6 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
     ap.add_argument("--sample", type=int, default=0, help="keep N templates and N photos, evenly spread")
-    ap.add_argument("--queries-only", action="store_true")
     args = ap.parse_args()
     out = args.out
     os.makedirs(os.path.join(out, "gallery"), exist_ok=True)
@@ -70,10 +69,9 @@ def main():
 
     jobs = []
     gallery = rows_of("gallery.csv")
-    if not args.queries_only:
-        for row in gallery:
-            name = os.path.basename(row["file"])
-            jobs.append((MEMEGEN.format(name=name), os.path.join(out, "gallery", name)))
+    for row in gallery:
+        name = os.path.basename(row["file"])
+        jobs.append((MEMEGEN.format(name=name), os.path.join(out, "gallery", name)))
     for row in rows_of("queries_sample.csv"):
         jobs.append((MUXSPACE.format(name=row["image"]), os.path.join(out, "queries", row["image"])))
     with ThreadPoolExecutor(8) as pool:
