@@ -1,7 +1,6 @@
 import Foundation
 
-/// Per-region importance used by the expression scorer. The mirror shows it as a glow on each part, and the face
-/// editor lets you set it (`FaceEditSession`).
+/// Per-region importance used by the expression scorer. The mirror shows it as a glow on each part.
 public struct FeatureWeights: Codable, Hashable, Sendable {
     public var brows: Double
     public var eyes: Double
@@ -53,7 +52,7 @@ public struct FeatureWeights: Codable, Hashable, Sendable {
         return weights
     }
 
-    /// The face editor's weights in place of these for the regions given (0 ignores a region; the ranker then leaves
+    /// Other weights in place of these for the regions given (0 ignores a region; the ranker then leaves
     /// it out). The pose's share stays.
     public func overriding(_ regions: [FaceRegion: Double]) -> FeatureWeights {
         var weights = self
@@ -61,34 +60,5 @@ public struct FeatureWeights: Codable, Hashable, Sendable {
             weights[region] = value.isFinite ? max(0, value) : 0
         }
         return weights
-    }
-
-    /// What the weights say in words, under the mirror: "mostly your brows", "your whole face", "your eyes and mouth"
-    /// (some ignored, the rest alike), "only your mouth", "mostly your mouth · ignoring your brows", or "every part
-    /// ignored". Parts within 0.5 of each other count alike; 0.05 or less is ignored.
-    public static func summary(of weights: [FaceRegion: Double]) -> String {
-        let active = FaceRegion.allCases.filter { (weights[$0] ?? 0) > 0.05 }
-        let ignored = FaceRegion.allCases.filter { (weights[$0] ?? 0) <= 0.05 }
-        guard let strongest = active.max(by: { (weights[$0] ?? 0) < (weights[$1] ?? 0) }) else {
-            return "every part ignored"
-        }
-        if active.count == 1 {
-            return ignored.isEmpty ? "your " + strongest.rawValue : "only your " + strongest.rawValue
-        }
-        let values = active.map { weights[$0] ?? 0 }
-        let spread = (values.max() ?? 0) - (values.min() ?? 0)
-        if spread < 0.5 {
-            return ignored.isEmpty ? "your whole face" : "your " + list(active)
-        }
-        let main = "mostly your " + strongest.rawValue
-        return ignored.isEmpty ? main : main + " · ignoring your " + list(ignored)
-    }
-
-    /// "brows", "brows and mouth", "brows, eyes and mouth"
-    private static func list(_ regions: [FaceRegion]) -> String {
-        let names = regions.map { $0.rawValue }
-        guard let last = names.last else { return "" }
-        guard names.count > 1 else { return last }
-        return names.dropLast().joined(separator: ", ") + " and " + last
     }
 }

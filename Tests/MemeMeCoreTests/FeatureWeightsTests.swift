@@ -85,16 +85,4 @@ final class FeatureWeightsTests: XCTestCase {
         XCTAssertLessThan(all, 1)
         XCTAssertEqual(browsIgnored, 1, accuracy: 1e-9, "only the brows differ, and they don't count")
     }
-
-    func testSummaryNamesWhatCounts() {
-        XCTAssertEqual(FeatureWeights.summary(of: [.brows: 3, .eyes: 1.2, .mouth: 1.3]), "mostly your brows")
-        XCTAssertEqual(FeatureWeights.summary(of: [.brows: 1, .eyes: 1, .mouth: 1.2]), "your whole face")
-        XCTAssertEqual(FeatureWeights.summary(of: [.brows: 0, .eyes: 1, .mouth: 1]), "your eyes and mouth")
-        XCTAssertEqual(FeatureWeights.summary(of: [.brows: 0, .eyes: 0, .mouth: 2]), "only your mouth")
-        XCTAssertEqual(FeatureWeights.summary(of: [.brows: 0, .eyes: 1, .mouth: 4]),
-                       "mostly your mouth · ignoring your brows")
-        XCTAssertEqual(FeatureWeights.summary(of: [.brows: 5, .eyes: 0, .mouth: 0]), "only your brows")
-        XCTAssertEqual(FeatureWeights.summary(of: [.brows: 0, .eyes: 0, .mouth: 0]), "every part ignored")
-        XCTAssertEqual(FeatureWeights.summary(of: [:]), "every part ignored")
-    }
 }

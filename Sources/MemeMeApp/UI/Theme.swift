@@ -23,8 +23,6 @@ enum Theme {
     /// The HUD's drawer still hangs from the notch: its shoulders and bottom corners.
     static let shoulder: CGFloat = 12
     static let panelCornerRadius: CGFloat = 24
-    /// The face editor's drawing of your face (200 points: one point per unit of `FaceSketch`).
-    static let editorFaceSize: CGFloat = 200
 
     // MARK: Notch Black
 
