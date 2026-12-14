@@ -4,7 +4,7 @@ import SwiftUI
 
 /// The camera's column, beside the grid while face search is on (⌘F) or an image is searched with: your face, live, in a
 /// circle, its parts glowing by how much they count. Under it the word the search goes by and what it was read from,
-/// else the hint; then a meter for each part.
+/// else the hint.
 struct FaceColumn: View {
     @ObservedObject var model: AppModel
 
@@ -28,49 +28,9 @@ struct FaceColumn: View {
             } else {
                 hint
             }
-            if showsMeters {
-                meters
-            }
             Spacer(minLength: 0)
         }
         .frame(width: Theme.faceColumnWidth - Theme.gridPadding, alignment: .top)
-    }
-
-    private var showsMeters: Bool {
-        model.mode == .live && !model.mirrorWeights.isEmpty
-    }
-
-    // MARK: Meters
-
-    /// Brows, eyes and mouth, each with how much it counts (five steps).
-    private var meters: some View {
-        VStack(spacing: 2) {
-            ForEach(FaceRegion.allCases, id: \.self) { region in
-                meterRow(region)
-            }
-        }
-        .frame(width: 176)
-    }
-
-    private func meterRow(_ region: FaceRegion) -> some View {
-        let level = PartMeter.level(of: model.mirrorWeights[region] ?? 0)
-        return HStack {
-            Text(verbatim: region.rawValue.capitalized)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundColor(Theme.softTitle)
-            Spacer(minLength: 8)
-            HStack(spacing: 3) {
-                ForEach(0..<5, id: \.self) { step in
-                    RoundedRectangle(cornerRadius: 2.5, style: .continuous)
-                        .fill(step < level ? Theme.text : Theme.line)
-                        .frame(width: 15, height: 5)
-                }
-            }
-        }
-        .padding(.horizontal, 8)
-        .frame(height: 24)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: "\(region.rawValue.capitalized), \(level) of 5"))
     }
 
     // MARK: Mirror
@@ -188,14 +148,6 @@ struct FaceColumn: View {
     /// "Kept · Undo" reads as a confirmation.
     private var keptStyle: Bool {
         model.mode == .image && model.imageKept
-    }
-}
-
-/// How much a part counts, as five steps: the automatic weights run 1...3.
-enum PartMeter {
-    static func level(of weight: Double) -> Int {
-        guard weight > 0.05 else { return 0 }
-        return min(5, max(1, Int((weight / 3 * 5).rounded())))
     }
 }
 
