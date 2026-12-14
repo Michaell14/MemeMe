@@ -108,15 +108,6 @@ final class EmotionMatcherTests: XCTestCase {
         XCTAssertFalse(history.isHeld(.tongueOut, at: 0.3))
     }
 
-    func testMetersShowTheEmotionWords() {
-        // contempt 0.1 + neutral 0.3 read together as "Unimpressed".
-        let cues = HeldFaceReading.emotionCues([0.05, 0.1, 0.0, 0.05, 0.45, 0.3, 0.05, 0.0])
-        XCTAssertEqual(cues.map(\.label), ["Happy", "Unimpressed", "Angry", "Scared"])
-        XCTAssertEqual(cues.map(\.level), [2, 2, 0, 0])
-        XCTAssertTrue(cues.allSatisfy { $0.region == nil })
-        XCTAssertEqual(HeldFaceReading.emotionCues([1]), [])
-    }
-
     func testMatchingModelSettingDefaultsToEmotionAndDecodesLeniently() throws {
         XCTAssertEqual(AppSettings().matchingModel, .emotion)
         var settings = AppSettings()

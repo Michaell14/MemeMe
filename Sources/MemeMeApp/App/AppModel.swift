@@ -428,9 +428,6 @@ private struct DescribedPhrase {
     /// and under the mirror instead of the hint while live; nil when the hint should show (nothing read yet, or the
     /// face a word came from lost).
     @Published private(set) var readout: MoodReadout?
-    /// How much each part of the face counts in the search showing (the automatic weights):
-    /// the mirror's glow and its caption. Empty without a face search.
-    @Published private(set) var shownWeights: [FaceRegion: Double] = [:]
     @Published private(set) var hint = PanelHint(title: HintCopy.promptTitle, subtitle: HintCopy.promptSubtitle, actionTitle: nil, action: nil)
     @Published private(set) var footer: FooterState = .hidden
     @Published private(set) var showSetupCard: Bool = false
@@ -467,11 +464,6 @@ private struct DescribedPhrase {
     @Published private(set) var stickerGroups: [StickerGroup] = []
     /// The chip showing over My Stickers: All each time the source is picked.
     @Published private(set) var groupFilter: StickerGroupFilter = .all
-    /// What the camera reads in the face being held while the mirror is big ("Brows up", 0...5), strongest first;
-    /// empty otherwise.
-    @Published private(set) var faceReading: [HeldFaceReading.Cue] = []
-    /// The mirror's glow while a face is read: from the face's parts, also when the meters show the emotion model's words.
-    @Published private var readingGlow: [FaceRegion: Double] = [:]
     /// The app the panel was opened over ("Messages"), for the Recent row's title.
     @Published private(set) var previousAppName: String?
 
@@ -929,7 +921,6 @@ private struct DescribedPhrase {
         cancelSessionTasks()
         camera.stop()
         if holdProgress != 0 { holdProgress = 0 }
-        if !faceReading.isEmpty { faceReading = [] }
         if showSetupCard { showSetupCard = false }
         if let shownID = shownSummaryID, indexer.pendingSummary?.id == shownID {
             indexer.clearPendingSummary()
@@ -1018,8 +1009,7 @@ private struct DescribedPhrase {
             earlyMood.reset()
             cancelDescribing()
             if holdProgress != 0 { holdProgress = 0 }
-            if !faceReading.isEmpty { faceReading = [] }
-            if showsFaceToken { showsFaceToken = false }
+                if showsFaceToken { showsFaceToken = false }
             faceTokenSample = nil
             if mode == .text {
                 camera.stop()
@@ -1405,15 +1395,9 @@ private struct DescribedPhrase {
         showsFaceColumn ? Theme.faceColumns : Theme.columns
     }
 
-    /// A face is being held toward the first search: the camera's glow shows what it reads.
+    /// A face is being held toward the first search.
     var isReadingFace: Bool {
         faceSearchOn && resultSource == .recent && mode == .live && holdProgress >= 0.05
-    }
-
-    /// The mirror's glow: what counts in the face search showing, else what is read in the face being held.
-    var mirrorWeights: [FaceRegion: Double] {
-        if !shownWeights.isEmpty { return shownWeights }
-        return isReadingFace ? readingGlow : [:]
     }
 
     /// What the search field says while empty: it always invites typing.
@@ -1446,27 +1430,6 @@ private struct DescribedPhrase {
         showTemplates(for: .trending)
         showRecentResults()
         refreshHint()
-    }
-
-    /// The live face's cues while it is held toward the first search (`isReadingFace`).
-    /// With the emotion matcher the meters show the emotion model's words ("Happy ▮▮▮▮▯"), unless a pose or a face
-    /// detail is clear (then the rules decide, and the meters show the face's parts as before).
-    private func updateFaceReading(with sample: ExpressionSample) {
-        var cues: [HeldFaceReading.Cue] = []
-        var glow: [FaceRegion: Double] = [:]
-        if isReadingFace, let face = sample.face {
-            let parts = HeldFaceReading.cues(face: face, shape: sample.shape, baseline: tracker.baseline)
-            glow = HeldFaceReading.glow(of: parts)
-            // The emotion model's words, unless a pose or a face detail names the face (its word shows instead).
-            if usesEmotionMatcher, let emotion = sample.emotion, PoseBadge.of(sample, baseline: tracker.baseline) == nil,
-               tracker.baseline.cues(of: sample.shape).clearCue == nil {
-                cues = HeldFaceReading.emotionCues(emotion)
-            } else {
-                cues = parts
-            }
-        }
-        if faceReading != cues { faceReading = cues }
-        if readingGlow != glow { readingGlow = glow }
     }
 
     // MARK: - Saved
@@ -2587,7 +2550,6 @@ private struct DescribedPhrase {
             runExpressionSearch(animate: true, newQuery: true)
             notePoseCaught(after: previousPose)
         }
-        updateFaceReading(with: sample)
         refreshHint()
     }
 
@@ -2719,7 +2681,6 @@ private struct DescribedPhrase {
         resultSource = .recent
         if heldPose != nil { heldPose = nil }
         searchReadout = nil
-        if !shownWeights.isEmpty { shownWeights = [:] }
         searchGeneration += 1
         let ranker = Ranker(baseline: tracker.baseline)
         // Favorites: what you saved, newest first.
@@ -2801,10 +2762,6 @@ private struct DescribedPhrase {
         let automatic = FeatureWeights.automatic(deviation: deviation, poseStrength: sample.pose?.gestureStrength ?? 0)
         let weights = automatic
         currentWeights = weights
-        let shown: [FaceRegion: Double] = sample.face == nil
-            ? [:]
-            : [.brows: weights.brows, .eyes: weights.eyes, .mouth: weights.mouth]
-        if shownWeights != shown { shownWeights = shown }
         if let emotion = emotionSample?.emotion {
             // The camera already read the held face's emotion: everything ranks at once.
             searchGeneration += 1
@@ -4183,7 +4140,6 @@ private struct DescribedPhrase {
         showsKlipy = store.settings.webDiscoverEnabled && klipy.hasAPIKey
         clearTemplateRow()
         showsTemplateRow = store.settings.webDiscoverEnabled
-        if !shownWeights.isEmpty { shownWeights = [:] }
         if holdProgress != 0 { holdProgress = 0 }
         if !newResultIDs.isEmpty { newResultIDs = [] }
         if showSetupCard { showSetupCard = false }

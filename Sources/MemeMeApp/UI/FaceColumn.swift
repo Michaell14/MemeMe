@@ -3,7 +3,7 @@ import MemeMeCore
 import SwiftUI
 
 /// The camera's column, beside the grid while face search is on (⌘F) or an image is searched with: your face, live, in a
-/// circle, its parts glowing by how much they count. Under it the word the search goes by and what it was read from,
+/// circle. Under it the word the search goes by and what it was read from,
 /// else the hint.
 struct FaceColumn: View {
     @ObservedObject var model: AppModel
@@ -98,10 +98,10 @@ struct FaceColumn: View {
     private var mirrorContent: some View {
         switch model.mode {
         case .live:
-            LiveMirror(camera: model.camera, weights: model.mirrorWeights)
+            LiveMirror(camera: model.camera)
         case .text:
             if model.showsFaceToken {
-                LiveMirror(camera: model.camera, weights: [:])
+                LiveMirror(camera: model.camera)
                     .opacity(0.35)
             } else {
                 MirrorSilhouette(size: size)
@@ -193,17 +193,12 @@ private struct ReadoutCaption: View {
 
 // MARK: - Mirror contents
 
-/// The live camera, its parts glowing by `weights`. Observes the camera so the glows follow the face.
+/// The live camera, mirrored.
 private struct LiveMirror: View {
-    @ObservedObject var camera: CameraController
-    let weights: [FaceRegion: Double]
+    let camera: CameraController
 
     var body: some View {
-        CameraPreviewView(
-            session: camera.session,
-            regionRects: weights.isEmpty ? [:] : camera.regionRects,
-            weights: weights
-        )
+        CameraPreviewView(session: camera.session)
         .allowsHitTesting(false)
         .accessibilityLabel(Text(verbatim: "Your live camera, mirrored"))
     }

@@ -9,9 +9,6 @@ import Vision
 /// Landmark `normalizedPoints` are relative to the face bounding box (origin bottom-left);
 /// body joint locations are Vision-normalized image coordinates (origin bottom-left).
 enum FaceFeatureExtractor {
-    /// Padding added on each side of the eyes and mouth rects, as a fraction of the rect's size.
-    private static let regionPadding: CGFloat = 0.25
-
     /// The picture's color at a face-box-normalized point (nil outside the picture), as `FaceShapeMeasure` reads it.
     typealias ColorReader = (CGPoint) -> FaceShapeMeasure.Sample?
 
@@ -239,23 +236,6 @@ enum FaceFeatureExtractor {
         (.littleMCP, .littleMCP), (.littlePIP, .littlePIP), (.littleDIP, .littleDIP), (.littleTip, .littleTip),
     ]
 
-    /// Vision-normalized image rects (origin bottom-left) for .eyes (union of both eyes) and .mouth (outer lips), padded 25 %; .brows (union of brows).
-    static func regionRects(from face: VNFaceObservation) -> [FaceRegion: CGRect] {
-        guard let landmarks = face.landmarks else { return [:] }
-        let box = face.boundingBox
-        var rects: [FaceRegion: CGRect] = [:]
-        if let eyes = imageRect(of: [landmarks.leftEye, landmarks.rightEye], in: box) {
-            rects[.eyes] = padded(eyes)
-        }
-        if let mouth = imageRect(of: [landmarks.outerLips], in: box) {
-            rects[.mouth] = padded(mouth)
-        }
-        if let brows = imageRect(of: [landmarks.leftEyebrow, landmarks.rightEyebrow], in: box) {
-            rects[.brows] = brows
-        }
-        return rects
-    }
-
     // MARK: - Helpers
 
     private static func points(of region: VNFaceLandmarkRegion2D?) -> [CGPoint] {
@@ -277,23 +257,6 @@ enum FaceFeatureExtractor {
             maxY = max(maxY, point.y)
         }
         return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
-    }
-
-    /// Converts the union of landmark regions from face-box coordinates to Vision-normalized image coordinates.
-    private static func imageRect(of regions: [VNFaceLandmarkRegion2D?], in box: CGRect) -> CGRect? {
-        let regionPoints = regions.flatMap { points(of: $0) }
-        guard regionPoints.count >= 2 else { return nil }
-        let local = bounds(of: regionPoints)
-        return CGRect(
-            x: box.minX + local.minX * box.width,
-            y: box.minY + local.minY * box.height,
-            width: local.width * box.width,
-            height: local.height * box.height
-        )
-    }
-
-    private static func padded(_ rect: CGRect) -> CGRect {
-        rect.insetBy(dx: -rect.width * regionPadding, dy: -rect.height * regionPadding)
     }
 
     /// Pupil offset from the eye's horizontal center, in eye widths (signed).

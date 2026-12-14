@@ -29,7 +29,6 @@ final class CameraController: NSObject, ObservableObject {
     @Published private(set) var authorization: AVAuthorizationStatus = .notDetermined
     @Published private(set) var isRunning: Bool = false
     @Published private(set) var faceVisible: Bool = false
-    @Published private(set) var regionRects: [FaceRegion: CGRect] = [:]   // latest face, Vision-normalized image coordinates
 
     let session = AVCaptureSession()
     var onSample: ((ExpressionSample) -> Void)?   // delivered on the main actor, ≤ 10 per second
@@ -43,11 +42,7 @@ final class CameraController: NSObject, ObservableObject {
     private let frameQueue = DispatchQueue(label: "com.mememe.camera.frames", qos: .userInitiated)
     private let processor = FrameProcessor()
     private var wantsRunning = false
-    private var lastFaceTimestamp: TimeInterval = 0
     private var runningObservation: NSKeyValueObservation?
-
-    /// Region rects survive this long without a face, so a single missed detection doesn't flicker the overlays.
-    private let regionGracePeriod: TimeInterval = 0.5
 
     override init() {
         super.init()
@@ -113,12 +108,11 @@ final class CameraController: NSObject, ObservableObject {
         }
     }
 
-    /// Stops the session on the session queue; clears faceVisible and regionRects.
+    /// Stops the session on the session queue; clears faceVisible.
     func stop() {
         wantsRunning = false
         if isRunning { isRunning = false }
         if faceVisible { faceVisible = false }
-        if !regionRects.isEmpty { regionRects = [:] }
         bodyWidth = nil
 
         let session = self.session
@@ -211,20 +205,12 @@ final class CameraController: NSObject, ObservableObject {
     }
 
     /// Called by `FrameProcessor` (via the main actor) for every analyzed frame.
-    fileprivate func deliver(_ sample: ExpressionSample, regionRects rects: [FaceRegion: CGRect], bodyWidth width: Double?) {
+    fileprivate func deliver(_ sample: ExpressionSample, bodyWidth width: Double?) {
         guard wantsRunning else { return }
         bodyWidth = width
         let hasFace = sample.face != nil
         if faceVisible != hasFace {
             faceVisible = hasFace
-        }
-        if hasFace {
-            lastFaceTimestamp = sample.timestamp
-            if regionRects != rects {
-                regionRects = rects
-            }
-        } else if !regionRects.isEmpty && sample.timestamp - lastFaceTimestamp > regionGracePeriod {
-            regionRects = [:]
         }
         onSample?(sample)
     }
@@ -414,7 +400,6 @@ private final class FrameProcessor: NSObject, AVCaptureVideoDataOutputSampleBuff
         // The face's details (each eye and brow, the lips, the tongue's color) from the same landmarks and this
         // frame's pixels: no further Vision request.
         let shape = features == nil ? nil : face.flatMap { FaceFeatureExtractor.shape(from: $0, pixelBuffer: pixelBuffer) }
-        let rects = face.map { FaceFeatureExtractor.regionRects(from: $0) } ?? [:]
         if renderer.needsFrames {
             renderer.updateFace(face.flatMap { FaceGeometry.geometry(from: $0) }, at: frameTime)
             if let features {
@@ -471,7 +456,7 @@ private final class FrameProcessor: NSObject, AVCaptureVideoDataOutputSampleBuff
         let bodyWidth = readsBody ? lastBody?.widthInImage(aspect: Double(imageWidth) / Double(max(imageHeight, 1))) : nil
         let target = controller
         Task { @MainActor in
-            target?.deliver(sample, regionRects: rects, bodyWidth: bodyWidth)
+            target?.deliver(sample, bodyWidth: bodyWidth)
         }
     }
 }
