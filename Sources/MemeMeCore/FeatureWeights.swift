@@ -1,6 +1,6 @@
 import Foundation
 
-/// Per-region importance used by the expression scorer. The mirror shows it as a glow on each part.
+/// Per-region importance used by the expression scorer.
 public struct FeatureWeights: Codable, Hashable, Sendable {
     public var brows: Double
     public var eyes: Double

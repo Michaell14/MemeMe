@@ -1,7 +1,5 @@
 import AppKit
 import AVFoundation
-import CoreMedia
-import MemeMeCore
 import QuartzCore
 import SwiftUI
 
@@ -16,47 +14,25 @@ private func observePreviewSessionRunning(
     }
 }
 
-/// The live, mirrored camera preview. Each part of the face (brows, eyes, mouth) glows by how much it counts in the
-/// search showing, white like the rest of Notch Black (dashed when it is ignored). It takes no clicks.
+/// The live, mirrored camera preview. It takes no clicks.
 struct CameraPreviewView: NSViewRepresentable {
     let session: AVCaptureSession
-    var regionRects: [FaceRegion: CGRect]   // Vision-normalized image coordinates
-    /// How much each part counts (0 ignored … 5); empty: no glow.
-    var weights: [FaceRegion: Double]
 
     func makeNSView(context: Context) -> PreviewHostView {
-        let view = PreviewHostView(session: session)
-        view.update(regionRects: regionRects, weights: weights)
-        return view
+        PreviewHostView(session: session)
     }
 
     func updateNSView(_ nsView: PreviewHostView, context: Context) {
         nsView.attach(session)
-        nsView.update(regionRects: regionRects, weights: weights)
     }
 }
 
 extension CameraPreviewView {
-    /// Layer-backed, non-flipped view. Its bounds, its sublayers and Vision-normalized rects all
-    /// use a bottom-left origin, so overlay drawing shares one mapping.
+    /// Layer-backed view showing the session, aspect fill, mirrored.
     final class PreviewHostView: NSView {
         let previewLayer: AVCaptureVideoPreviewLayer
-        private var regionRects: [FaceRegion: CGRect] = [:]
-        private var weights: [FaceRegion: Double] = [:]
-        private var overlays: [FaceRegion: CAShapeLayer] = [:]
         private var runningObservation: NSKeyValueObservation?
 
-        private static let regions: [FaceRegion] = [.brows, .eyes, .mouth]
-        /// Smallest on-screen size of a region's glow, so thin eye rects stay visible.
-        private static let minimumTargetSize = CGSize(width: 24, height: 14)
-        /// Used until the camera reports its format (the session preset is 640×480).
-        private static let fallbackVideoSize = CGSize(width: 640, height: 480)
-        /// Notch Black's text white at `alpha`: the glow.
-        private static func glow(alpha: CGFloat) -> CGColor {
-            CGColor(red: 245.0 / 255.0, green: 245.0 / 255.0, blue: 247.0 / 255.0, alpha: alpha)
-        }
-        /// An ignored part: Text 2, dashed.
-        private static let ignoredStroke = CGColor(red: 142.0 / 255.0, green: 142.0 / 255.0, blue: 147.0 / 255.0, alpha: 0.9)
         private static let backdrop = CGColor(red: 38.0 / 255.0, green: 40.0 / 255.0, blue: 46.0 / 255.0, alpha: 1)
 
         init(session: AVCaptureSession) {
@@ -64,17 +40,7 @@ extension CameraPreviewView {
             super.init(frame: NSRect(x: 0, y: 0, width: 120, height: 120))
             wantsLayer = true
             previewLayer.videoGravity = .resizeAspectFill
-
-            for region in PreviewHostView.regions {
-                let shape = CAShapeLayer()
-                shape.fillColor = nil
-                shape.strokeColor = nil
-                shape.lineWidth = 1.5
-                shape.isHidden = true
-                overlays[region] = shape
-            }
-
-            installLayersIfNeeded()
+            installLayerIfNeeded()
             watchRunningState(of: session)
         }
 
@@ -84,60 +50,38 @@ extension CameraPreviewView {
 
         override var isFlipped: Bool { false }
 
-        // MARK: Inputs
-
         func attach(_ session: AVCaptureSession) {
             guard previewLayer.session !== session else { return }
             previewLayer.session = session
             watchRunningState(of: session)
         }
 
-        func update(regionRects: [FaceRegion: CGRect], weights: [FaceRegion: Double]) {
-            guard regionRects != self.regionRects || weights != self.weights else { return }
-            self.regionRects = regionRects
-            self.weights = weights
-            updateOverlays()
-        }
-
         // MARK: Layout
 
         override func layout() {
             super.layout()
-            layoutLayers()
+            layoutLayer()
         }
 
         override func setFrameSize(_ newSize: NSSize) {
             super.setFrameSize(newSize)
-            layoutLayers()
+            layoutLayer()
         }
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            installLayersIfNeeded()
-            updateContentsScale()
+            installLayerIfNeeded()
             applyMirroring()
-        }
-
-        override func viewDidChangeBackingProperties() {
-            super.viewDidChangeBackingProperties()
-            updateContentsScale()
         }
 
         // MARK: Private
 
-        private func installLayersIfNeeded() {
+        private func installLayerIfNeeded() {
             guard let root = layer, previewLayer.superlayer == nil else { return }
             root.backgroundColor = PreviewHostView.backdrop
             root.masksToBounds = true
             previewLayer.frame = bounds
             root.addSublayer(previewLayer)
-            for region in PreviewHostView.regions {
-                if let shape = overlays[region] {
-                    shape.frame = bounds
-                    root.addSublayer(shape)
-                }
-            }
-            updateContentsScale()
         }
 
         private func watchRunningState(of session: AVCaptureSession) {
@@ -157,115 +101,15 @@ extension CameraPreviewView {
             }
             if !connection.isVideoMirrored {
                 connection.isVideoMirrored = true
-                updateOverlays()
             }
         }
 
-        private func layoutLayers() {
-            installLayersIfNeeded()
+        private func layoutLayer() {
+            installLayerIfNeeded()
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             previewLayer.frame = bounds
-            for shape in overlays.values {
-                shape.frame = bounds
-            }
             CATransaction.commit()
-            updateOverlays()
-        }
-
-        private func updateContentsScale() {
-            let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
-            for shape in overlays.values {
-                shape.contentsScale = scale
-            }
-        }
-
-        private func updateOverlays() {
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            defer { CATransaction.commit() }
-
-            for region in PreviewHostView.regions {
-                guard let shape = overlays[region] else { continue }
-                guard let weight = weights[region], let rect = displayRect(for: region) else {
-                    shape.isHidden = true
-                    shape.path = nil
-                    continue
-                }
-                if weight <= 0.05 {
-                    shape.fillColor = nil
-                    shape.strokeColor = PreviewHostView.ignoredStroke
-                    shape.lineWidth = 1
-                    shape.lineDashPattern = [NSNumber(value: 3), NSNumber(value: 3)]
-                } else {
-                    let strength = CGFloat(min(5, weight))
-                    shape.fillColor = PreviewHostView.glow(alpha: 0.04 + 0.025 * strength)
-                    shape.strokeColor = PreviewHostView.glow(alpha: min(1, 0.25 + 0.15 * strength))
-                    shape.lineWidth = 1
-                    shape.lineDashPattern = nil
-                }
-                shape.isHidden = false
-                let radius = max(0, min(rect.width, rect.height) / 2 - 0.5)
-                shape.path = CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
-            }
-        }
-
-        /// The region's rect in view coordinates, grown to the minimum size.
-        private func displayRect(for region: FaceRegion) -> CGRect? {
-            guard let normalized = regionRects[region] else { return nil }
-            let mapped = viewRect(fromNormalized: normalized)
-            guard !mapped.isNull,
-                  mapped.origin.x.isFinite, mapped.origin.y.isFinite,
-                  mapped.width.isFinite, mapped.height.isFinite else {
-                return nil
-            }
-            let width = max(mapped.width, PreviewHostView.minimumTargetSize.width)
-            let height = max(mapped.height, PreviewHostView.minimumTargetSize.height)
-            return CGRect(x: mapped.midX - width / 2, y: mapped.midY - height / 2, width: width, height: height)
-        }
-
-        /// Aspect-fill + mirror mapping from Vision-normalized image coordinates (origin bottom-left,
-        /// unmirrored camera frame) to this non-flipped view's coordinates.
-        private func viewRect(fromNormalized rect: CGRect) -> CGRect {
-            let area = bounds
-            guard area.width > 0, area.height > 0 else { return .null }
-            let video = videoSize()
-            let scale = max(area.width / video.width, area.height / video.height)
-            let shownWidth = video.width * scale
-            let shownHeight = video.height * scale
-            let originX = area.minX + (area.width - shownWidth) / 2
-            let originY = area.minY + (area.height - shownHeight) / 2
-            let isMirrored = previewLayer.connection?.isVideoMirrored ?? true
-            let normalizedX = isMirrored ? 1 - rect.maxX : rect.minX
-            return CGRect(
-                x: originX + normalizedX * shownWidth,
-                y: originY + rect.minY * shownHeight,
-                width: rect.width * shownWidth,
-                height: rect.height * shownHeight
-            )
-        }
-
-        /// Pixel dimensions of the video shown in the preview.
-        private func videoSize() -> CGSize {
-            if let connection = previewLayer.connection {
-                for port in connection.inputPorts where port.mediaType == .video {
-                    if let description = port.formatDescription,
-                       let size = PreviewHostView.dimensions(of: description) {
-                        return size
-                    }
-                }
-            }
-            if let input = previewLayer.session?.inputs.compactMap({ $0 as? AVCaptureDeviceInput }).first,
-               let size = PreviewHostView.dimensions(of: input.device.activeFormat.formatDescription) {
-                return size
-            }
-            return PreviewHostView.fallbackVideoSize
-        }
-
-        private static func dimensions(of description: CMFormatDescription) -> CGSize? {
-            let pixels = CMVideoFormatDescriptionGetDimensions(description)
-            guard pixels.width > 0, pixels.height > 0 else { return nil }
-            return CGSize(width: CGFloat(pixels.width), height: CGFloat(pixels.height))
         }
     }
 }
