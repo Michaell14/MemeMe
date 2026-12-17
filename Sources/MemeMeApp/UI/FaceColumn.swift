@@ -100,12 +100,7 @@ struct FaceColumn: View {
         case .live:
             LiveMirror(camera: model.camera)
         case .text:
-            if model.showsFaceToken {
-                LiveMirror(camera: model.camera)
-                    .opacity(0.35)
-            } else {
-                MirrorSilhouette(size: size)
-            }
+            MirrorSilhouette(size: size)
         case .image, .moreLike:
             QueryImageMirror(url: model.queryImageURL ?? model.moreLikeItem?.fileURL, size: size)
         case .cameraOff:
