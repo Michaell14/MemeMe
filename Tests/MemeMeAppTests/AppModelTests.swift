@@ -171,7 +171,6 @@ final class AppModelTests: XCTestCase {
         let results = model.results
         let hint = model.hint
         let focusedIndex = model.focusedIndex
-        let showsFaceToken = model.showsFaceToken
         let naming = model.naming
 
         XCTAssertTrue(reachedText, "Typing should switch to text mode after the 80 ms debounce (mode is \(mode))")
@@ -182,7 +181,6 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(hint.title, "Searching by words")
         XCTAssertEqual(hint.subtitle, "The camera waits while you type.")
         XCTAssertEqual(focusedIndex, 0)
-        XCTAssertFalse(showsFaceToken, "Typing right after opening stops the camera instead of keeping a face token")
         XCTAssertNil(naming)
     }
 

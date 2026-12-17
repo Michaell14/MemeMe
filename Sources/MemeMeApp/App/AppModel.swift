@@ -434,7 +434,6 @@ private struct DescribedPhrase {
     @Published private(set) var queryImageURL: URL?                   // image / moreLike mirror content
     @Published private(set) var moreLikeItem: LibraryItem?
     @Published private(set) var imageKept: Bool = false
-    @Published private(set) var showsFaceToken: Bool = false
     @Published private(set) var naming: NamingPrompt?
     @Published private(set) var holdProgress: Double = 0
     /// The pose behind the face search: its word, or "your pose"; nil when the face alone made it. It picks the
@@ -517,8 +516,6 @@ private struct DescribedPhrase {
     private static let faceBackDelay: TimeInterval = 1.0
     /// Shorter gaps in face detection are dropped frames, not the face leaving.
     private static let faceGap: TimeInterval = 0.3
-    /// Typing that starts this soon after opening stops the camera instead of keeping the face token.
-    private static let typingStopsCameraWindow: TimeInterval = 1.0
     /// A HUD says "Copying…" when fetching a web GIF takes longer than this.
     private static let slowCopyNanoseconds: UInt64 = 150_000_000
     private static let keptSource = "Kept"
@@ -528,8 +525,6 @@ private struct DescribedPhrase {
     private var tracker: PeakHoldTracker
     private var previousBundleID: String?
     private var shownAt: TimeInterval = 0
-    /// When face search was turned on: typing right after that stops it instead of keeping the face.
-    private var faceOnAt: TimeInterval = 0
     private var feedQuery: WebQuery?
     /// Which feed `feedResults` are from.
     private var feedShown: WebFeed?
@@ -544,8 +539,6 @@ private struct DescribedPhrase {
     /// Published: the grid's title follows it.
     @Published private var resultSource: ResultSource = .recent
     private var currentWeights: FeatureWeights = .uniform
-    private var faceTokenSample: ExpressionSample?
-    private var faceTokenWeights: FeatureWeights = .uniform
     private var imageQuery: ImageQueryValues?
     private var keptImageBatch: IndexBatch?
     private var isKeepingImage = false
@@ -557,7 +550,6 @@ private struct DescribedPhrase {
     private var standingBack = StandingBackDetector()
     /// The readout for the face search on show; `readout` is it when the hint has nothing more pressing to say.
     private var searchReadout: MoodReadout?
-    private var textBeganAt: TimeInterval?
     private var searchGeneration = 0
     private var imageGeneration = 0
     /// Bumped on every open, so a pick that finishes late never acts on a newer panel.
@@ -992,7 +984,6 @@ private struct DescribedPhrase {
         closeMenu()
         if on {
             faceSearchOn = true
-            faceOnAt = CACurrentMediaTime()
             clearTextState()
             resetQueryImage()
             tracker.reset()
@@ -1009,8 +1000,6 @@ private struct DescribedPhrase {
             earlyMood.reset()
             cancelDescribing()
             if holdProgress != 0 { holdProgress = 0 }
-                if showsFaceToken { showsFaceToken = false }
-            faceTokenSample = nil
             if mode == .text {
                 camera.stop()
                 runTextSearch()
@@ -1326,7 +1315,7 @@ private struct DescribedPhrase {
         }
     }
 
-    /// Esc: the first press clears refinements (the face editor, text, more-like-this, image query); returns false when
+    /// Esc: the first press clears refinements (text, more-like-this, image query); returns false when
     /// there were none.
     /// A clip being recorded is dropped first; the Clip me notice goes next.
     func handleEscape() -> Bool {
@@ -1402,7 +1391,7 @@ private struct DescribedPhrase {
 
     /// What the search field says while empty: it always invites typing.
     var searchPlaceholder: String {
-        if readout != nil { return "Add words to refine…" }
+        if readout != nil { return "Search GIFs, stickers and memes…" }
         switch mode {
         case .live, .warming: return "Make a face, or type to search…"
         default:
@@ -1926,16 +1915,6 @@ private struct DescribedPhrase {
         }
     }
 
-    func removeFaceToken() {
-        guard showsFaceToken else { return }
-        showsFaceToken = false
-        faceTokenSample = nil
-        if mode == .text {
-            camera.stop()
-            runTextSearch()
-        }
-        refreshHint()
-    }
 
     func dragItemProvider(index: Int) -> NSItemProvider? {
         switch pick(atSlot: index) {
@@ -3518,9 +3497,7 @@ private struct DescribedPhrase {
         resultSource = .text
         searchGeneration += 1
         let ranker = Ranker(baseline: tracker.baseline)
-        let face = showsFaceToken ? faceTokenSample : nil
-        let weights = showsFaceToken ? faceTokenWeights : FeatureWeights.uniform
-        let ranked = ranker.rank(sourceItems, query: .text(raw, face: face, weights: weights), people: store.people, limit: limit)
+        let ranked = ranker.rank(sourceItems, query: .text(raw, face: nil, weights: .uniform), people: store.people, limit: limit)
         setResults(ranked, animateNew: false, resetFocus: true)
         updateNamingPrompt(raw: raw, hasResults: !ranked.isEmpty)
         // GIPHY and the classic memes follow the words too (without filter words or your people's names). A name
@@ -3666,9 +3643,6 @@ private struct DescribedPhrase {
         giphyWordsTask = nil
         let now = CACurrentMediaTime()
         lastTextEditAt = now
-        if previous.isEmpty && !queryText.isEmpty {
-            textBeganAt = now
-        }
         textDebounceTask?.cancel()
         textDebounceTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: AppModel.textDebounceNanoseconds)
@@ -3681,7 +3655,6 @@ private struct DescribedPhrase {
         guard isPanelVisible else { return }
         let trimmed = queryText.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
-            textBeganAt = nil
             if mode == .text {
                 clearTextState()
                 returnToFace()
@@ -3695,31 +3668,13 @@ private struct DescribedPhrase {
         refreshHint()
     }
 
-    /// The held query kept while typing shows no face (a gesture hid it): the token reads "your pose".
-    var faceTokenIsPose: Bool {
-        showsFaceToken && faceTokenSample?.face == nil
-    }
-
-    /// Typing right after opening stops the camera; later, a held face (or a clear gesture that hid it) stays as a
-    /// removable token.
+    /// Typing is a normal search: face search turns off and the camera stops.
     private func enterTextMode() {
-        let began = textBeganAt ?? CACurrentMediaTime()
-        let typedRightAfterOpening = began - max(shownAt, faceOnAt) < AppModel.typingStopsCameraWindow
         resetQueryImage()
         if holdProgress != 0 { holdProgress = 0 }
-        if !typedRightAfterOpening, let held = tracker.query,
-           held.face != nil || (held.pose?.gestureStrength ?? 0) >= Ranker.gestureWithoutFace, camera.isRunning {
-            faceTokenSample = held
-            faceTokenWeights = currentWeights
-            showsFaceToken = true
-        } else {
-            // Typing takes over: without a face caught, face search turns off.
-            faceTokenSample = nil
-            showsFaceToken = false
-            camera.stop()
-            if faceSearchOn {
-                faceSearchOn = false
-            }
+        camera.stop()
+        if faceSearchOn {
+            faceSearchOn = false
         }
         mode = .text
     }
@@ -3729,10 +3684,7 @@ private struct DescribedPhrase {
         textDebounceTask = nil
         dropTypedWebQueries()
         setQueryTextSilently("")
-        textBeganAt = nil
         if naming != nil { naming = nil }
-        if showsFaceToken { showsFaceToken = false }
-        faceTokenSample = nil
     }
 
     private func setQueryTextSilently(_ text: String) {

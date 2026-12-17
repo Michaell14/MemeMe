@@ -68,7 +68,7 @@ struct PanelView: View {
     // MARK: Search bar
 
     /// The search field: what you type searches the source showing. Once the camera caught a face its word sits in the
-    /// field as a token (× drops it), and what you type refines it. The source menu sits at the right.
+    /// field as a token (× drops it); typing turns face search off and searches the words. The source menu sits at the right.
     private var searchBar: some View {
         HStack(spacing: 12) {
             queryGlyph
@@ -99,27 +99,12 @@ struct PanelView: View {
         .frame(height: Theme.searchBarHeight)
     }
 
-    @ViewBuilder
     private var queryGlyph: some View {
-        if model.showsFaceToken {
-            Button {
-                model.removeFaceToken()
-            } label: {
-                Image(systemName: "face.smiling.inverse")
-                    .font(.system(size: 16, weight: .regular))
-                    .foregroundColor(Theme.accent)
-                    .frame(width: 20, height: 20)
-            }
-            .buttonStyle(.plain)
-            .help(model.faceTokenIsPose ? "Stop using your pose in this search" : "Stop using your face in this search")
-            .accessibilityLabel(model.faceTokenIsPose ? "Stop using your pose in this search" : "Stop using your face in this search")
-        } else {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 16, weight: .regular))
-                .foregroundColor(Theme.mutedText)
-                .frame(width: 20, height: 20)
-                .accessibilityHidden(true)
-        }
+        Image(systemName: "magnifyingglass")
+            .font(.system(size: 16, weight: .regular))
+            .foregroundColor(Theme.mutedText)
+            .frame(width: 20, height: 20)
+            .accessibilityHidden(true)
     }
 
     /// The word the camera's search went by, as a token in the field: where it came from (your face, your pose, or
