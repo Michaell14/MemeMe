@@ -553,7 +553,7 @@ final class PanelController: NSObject {
             return nil
 
         case KeyCode.tab:
-            // Tab and Shift-Tab move along the sources (All Sources · Favorites · On My Mac · …).
+            // Tab and Shift-Tab move along the menu's sources (All · GIFs · Stickers · …).
             guard hasNoCommandLikeModifiers else { return event }
             model.cycleSource(by: hasShift ? -1 : 1)
             return nil

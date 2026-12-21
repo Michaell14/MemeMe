@@ -3,23 +3,49 @@ import XCTest
 @testable import MemeMeCore
 
 final class PickerSourceTests: XCTestCase {
-    func testSourcesCycleForwardAndBackWrappingAround() {
-        XCTAssertEqual(PickerSource.allCases,
-                       [.all, .favorites, .onMyMac, .myStickers, .emoji, .giphyGIFs, .giphyStickers, .klipyGIFs,
-                        .klipyStickers, .classicMemes])
-        XCTAssertEqual(PickerSource.all.cycled(by: 1), .favorites)
-        XCTAssertEqual(PickerSource.classicMemes.cycled(by: 1), .all)
-        XCTAssertEqual(PickerSource.all.cycled(by: -1), .classicMemes)
-        XCTAssertEqual(PickerSource.onMyMac.cycled(by: -10), .onMyMac)
-        XCTAssertEqual(PickerSource.onMyMac.cycled(by: -11), .favorites)
-        XCTAssertEqual(PickerSource.myStickers.cycled(by: 1), .emoji)
-        XCTAssertEqual(PickerSource.emoji.title, "Emoji")
-        XCTAssertEqual(PickerSource.all.title, "All Sources")
-        XCTAssertEqual(PickerSource.onMyMac.title, "On My Mac")
-        XCTAssertEqual(PickerSource.giphyGIFs.title, "GIPHY GIFs")
-        XCTAssertEqual(PickerSource.klipyStickers.title, "KLIPY Stickers")
-        XCTAssertEqual(PickerSource.allCases.map(\.group), [0, 1, 1, 1, 1, 2, 2, 3, 3, 4])
+    func testTheMenuListsKindsNotServices() {
+        let menu = PickerSource.menu(gifService: .giphy, showsEmoji: false)
+        XCTAssertEqual(menu, [.all, .giphyGIFs, .giphyStickers, .classicMemes, .favorites, .myStickers, .onMyMac])
+        XCTAssertEqual(menu.map(\.title), ["All", "GIFs", "Stickers", "Memes", "Favorites", "My Stickers", "My Memes"])
+        XCTAssertEqual(menu.map(\.group), [0, 1, 1, 1, 2, 2, 2])
+        XCTAssertEqual(PickerSource.menu(gifService: .klipy, showsEmoji: true),
+                       [.all, .klipyGIFs, .klipyStickers, .classicMemes, .favorites, .myStickers, .onMyMac, .emoji])
+        XCTAssertEqual(PickerSource.klipyGIFs.title, "GIFs", "the service is a setting, not a name in the menu")
+        XCTAssertEqual(PickerSource.klipyStickers.title, "Stickers")
+        XCTAssertEqual(PickerSource.emoji.title, "My Emoji")
         XCTAssertEqual(PickerSource.allCases.compactMap(\.letter), ["G", "G", "K", "K"])
+    }
+
+    func testAKindSwapsServices() {
+        XCTAssertEqual(PickerSource.giphyGIFs.from(.klipy), .klipyGIFs)
+        XCTAssertEqual(PickerSource.klipyGIFs.from(.giphy), .giphyGIFs)
+        XCTAssertEqual(PickerSource.giphyStickers.from(.klipy), .klipyStickers)
+        XCTAssertEqual(PickerSource.klipyStickers.from(.giphy), .giphyStickers)
+        XCTAssertEqual(PickerSource.giphyGIFs.from(.giphy), .giphyGIFs)
+        for source in [PickerSource.all, .favorites, .onMyMac, .myStickers, .emoji, .classicMemes] {
+            XCTAssertEqual(source.from(.klipy), source)
+        }
+    }
+
+    func testSourcesCycleAlongTheMenuWrappingAround() {
+        let menu = PickerSource.menu(gifService: .giphy, showsEmoji: false)
+        XCTAssertEqual(PickerSource.all.cycled(by: 1, in: menu), .giphyGIFs)
+        XCTAssertEqual(PickerSource.onMyMac.cycled(by: 1, in: menu), .all)
+        XCTAssertEqual(PickerSource.all.cycled(by: -1, in: menu), .onMyMac)
+        XCTAssertEqual(PickerSource.favorites.cycled(by: -7, in: menu), .favorites)
+        XCTAssertEqual(PickerSource.favorites.cycled(by: -8, in: menu), .classicMemes)
+        XCTAssertEqual(PickerSource.emoji.cycled(by: 1, in: menu), .giphyGIFs, "a source not listed counts from the first")
+        XCTAssertEqual(PickerSource.all.cycled(by: 1, in: []), .all)
+    }
+
+    func testTheGIFServiceIsThePickedOneWithAKey() {
+        XCTAssertEqual(GIFService.resolved(preferred: nil, giphyHasKey: true, klipyHasKey: true), .giphy)
+        XCTAssertEqual(GIFService.resolved(preferred: .klipy, giphyHasKey: true, klipyHasKey: true), .klipy)
+        XCTAssertEqual(GIFService.resolved(preferred: .klipy, giphyHasKey: true, klipyHasKey: false), .giphy,
+                       "a picked service without a key falls back")
+        XCTAssertEqual(GIFService.resolved(preferred: nil, giphyHasKey: false, klipyHasKey: true), .klipy,
+                       "KLIPY when only it has a key")
+        XCTAssertEqual(GIFService.resolved(preferred: .klipy, giphyHasKey: false, klipyHasKey: false), .giphy)
     }
 
     func testEachSourceShowsItsOwnThings() {
@@ -32,7 +58,7 @@ final class PickerSourceTests: XCTestCase {
             XCTAssertFalse(PickerSource.classicMemes.shows(kind))
         }
         XCTAssertTrue(PickerSource.onMyMac.shows(.meme))
-        XCTAssertTrue(PickerSource.onMyMac.shows(.gif), "your own GIFs are on your Mac, not in GIPHY GIFs")
+        XCTAssertTrue(PickerSource.onMyMac.shows(.gif), "your own GIFs are in My Memes, not in GIFs")
         XCTAssertFalse(PickerSource.onMyMac.shows(.sticker))
         XCTAssertTrue(PickerSource.myStickers.shows(.sticker))
         XCTAssertFalse(PickerSource.myStickers.shows(.meme))

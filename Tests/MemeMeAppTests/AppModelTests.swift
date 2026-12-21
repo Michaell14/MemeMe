@@ -341,15 +341,15 @@ final class AppModelTests: XCTestCase {
             model.panelDidHide()
             model.saveNow()
         }
-        XCTAssertEqual(model.source, .all, "the panel opens on All Sources")
+        XCTAssertEqual(model.source, .all, "the panel opens on All")
         XCTAssertEqual(model.mode, .idle, "and on search: the camera waits for ⌘F")
         XCTAssertFalse(model.faceSearchOn)
         XCTAssertFalse(model.showsFaceColumn)
         XCTAssertEqual(model.gridColumns, 5)
         XCTAssertEqual(Set(model.results.map { $0.item.id }), [items.march.id, items.unrelated.id, sticker.id],
-                       "All Sources mixes every kind of your things")
+                       "All mixes every kind of your things")
 
-        model.cycleSource(by: 3)
+        model.cycleSource(by: 5)
         XCTAssertEqual(model.source, .myStickers)
         XCTAssertEqual(model.results.map { $0.item.id }, [sticker.id])
         XCTAssertEqual(model.focusedPick, .meme(sticker), "the focus goes to the source's first tile")
@@ -359,18 +359,21 @@ final class AppModelTests: XCTestCase {
 
         model.selectSource(.onMyMac)
         XCTAssertEqual(Set(model.results.map { $0.item.id }), [items.march.id, items.unrelated.id],
-                       "On My Mac shows your images, not stickers")
+                       "My Memes shows your images, not stickers")
 
         model.selectSource(.favorites)
         XCTAssertTrue(model.results.isEmpty, "no favorites yet")
-        model.cycleSource(by: -2)
-        XCTAssertEqual(model.source, .classicMemes, "Shift-Tab wraps around")
+        model.cycleSource(by: -1)
+        XCTAssertEqual(model.source, .classicMemes, "Shift-Tab goes back along the menu")
+        model.selectSource(.all)
+        model.cycleSource(by: -1)
+        XCTAssertEqual(model.source, model.menuSources.last, "and wraps around")
 
         model.selectSource(.giphyGIFs)
         XCTAssertTrue(model.results.isEmpty, "GIPHY GIFs shows none of yours")
         model.panelDidHide()
         model.panelWillShow(previousApp: nil)
-        XCTAssertEqual(model.source, .all, "and the panel opens on All Sources again")
+        XCTAssertEqual(model.source, .all, "and the panel opens on All again")
     }
 
     @MainActor
@@ -387,11 +390,14 @@ final class AppModelTests: XCTestCase {
         }
         model.toggleMenu(.sources)
         XCTAssertEqual(model.menu, .sources)
-        XCTAssertEqual(model.menuRows.map(\.title), PickerSource.allCases.map(\.title))
-        XCTAssertEqual(model.menuRows.first?.isChecked, true, "All Sources is checked")
-        XCTAssertEqual(model.menuRows.filter(\.startsGroup).count, 4, "a line between each group")
-        model.menuQuery = "mac"
-        XCTAssertEqual(model.menuRows.map(\.title), ["On My Mac"])
+        XCTAssertEqual(Array(model.menuRows.map(\.title).prefix(7)),
+                       ["All", "GIFs", "Stickers", "Memes", "Favorites", "My Stickers", "My Memes"],
+                       "kinds, not services")
+        XCTAssertEqual(model.menuRows.map(\.id), model.menuSources.map(\.rawValue))
+        XCTAssertEqual(model.menuRows.first?.isChecked, true, "All is checked")
+        XCTAssertEqual(model.menuRows.filter(\.startsGroup).count, 2, "a line between each group")
+        model.menuQuery = "my m"
+        XCTAssertEqual(model.menuRows.map(\.title), ["My Memes"])
         model.performMenuRow()
         XCTAssertNil(model.menu, "picking a source closes the menu")
         XCTAssertEqual(model.source, .onMyMac)

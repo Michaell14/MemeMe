@@ -1,46 +1,65 @@
 import Foundation
 
-/// Where the panel's results come from: the source menu beside the search field. All Sources mixes everything and
-/// is what the panel opens on; the others show one place each: your favorites, what MemeMe found on this Mac, your
-/// stickers, the emoji you made, GIPHY's or KLIPY's GIFs or stickers, or the classic memes.
+/// Where the panel's results come from: the source menu beside the search field. All mixes everything and is what
+/// the panel opens on; the others show one place each: GIFs or stickers from the web (GIPHY's or KLIPY's, by the
+/// `GIFService` setting), the classic memes, your favorites, your stickers, what MemeMe found on this Mac, or the
+/// emoji you made. The menu lists `menu(gifService:showsEmoji:)`, not every case.
 public enum PickerSource: String, CaseIterable, Sendable {
     case all, favorites, onMyMac, myStickers, emoji, giphyGIFs, giphyStickers, klipyGIFs, klipyStickers, classicMemes
 
     /// The `source` of an emoji made with Image Playground (Make emoji): a sticker of yours, shown in Emoji too.
     public static let madeEmojiSource = "Made"
 
+    /// What the menu and the source button call it: by kind (GIFs, Stickers, Memes), not by the service behind it;
+    /// the GIF service is a setting (`GIFService`).
     public var title: String {
         switch self {
-        case .all: return "All Sources"
+        case .all: return "All"
         case .favorites: return "Favorites"
-        case .onMyMac: return "On My Mac"
+        case .onMyMac: return "My Memes"
         case .myStickers: return "My Stickers"
-        case .emoji: return "Emoji"
-        case .giphyGIFs: return "GIPHY GIFs"
-        case .giphyStickers: return "GIPHY Stickers"
-        case .klipyGIFs: return "KLIPY GIFs"
-        case .klipyStickers: return "KLIPY Stickers"
-        case .classicMemes: return "Classic Memes"
+        case .emoji: return "My Emoji"
+        case .giphyGIFs, .klipyGIFs: return "GIFs"
+        case .giphyStickers, .klipyStickers: return "Stickers"
+        case .classicMemes: return "Memes"
         }
     }
 
-    /// The menu's groups, separated by a line: everything; yours; GIPHY's; KLIPY's; the classic memes.
+    /// The menu's groups, separated by a line: everything; the web's (GIFs, stickers, the classic memes); yours.
     public var group: Int {
         switch self {
         case .all: return 0
-        case .favorites, .onMyMac, .myStickers, .emoji: return 1
-        case .giphyGIFs, .giphyStickers: return 2
-        case .klipyGIFs, .klipyStickers: return 3
-        case .classicMemes: return 4
+        case .giphyGIFs, .giphyStickers, .klipyGIFs, .klipyStickers, .classicMemes: return 1
+        case .favorites, .onMyMac, .myStickers, .emoji: return 2
         }
     }
 
-    /// The source `offset` places along, wrapping around (Tab and Shift-Tab).
-    public func cycled(by offset: Int) -> PickerSource {
-        let all = PickerSource.allCases
-        guard let index = all.firstIndex(of: self) else { return self }
-        let count = all.count
-        return all[((index + offset) % count + count) % count]
+    /// The sources the menu lists, in order: All; GIFs, Stickers and Memes (GIFs and stickers from `gifService`);
+    /// Favorites, My Stickers, My Memes, and My Emoji when `showsEmoji`.
+    public static func menu(gifService: GIFService, showsEmoji: Bool) -> [PickerSource] {
+        var sources: [PickerSource] = [.all, .giphyGIFs, .giphyStickers, .classicMemes, .favorites, .myStickers, .onMyMac]
+        if showsEmoji { sources.append(.emoji) }
+        return sources.map { $0.from(gifService) }
+    }
+
+    /// The same kind from `service`: GIPHY GIFs and KLIPY GIFs swap, and so do their stickers; the rest are themselves.
+    public func from(_ service: GIFService) -> PickerSource {
+        switch (self, service) {
+        case (.klipyGIFs, .giphy): return .giphyGIFs
+        case (.giphyGIFs, .klipy): return .klipyGIFs
+        case (.klipyStickers, .giphy): return .giphyStickers
+        case (.giphyStickers, .klipy): return .klipyStickers
+        default: return self
+        }
+    }
+
+    /// The source `offset` places along `sources` (the menu's), wrapping around (Tab and Shift-Tab). A source the
+    /// list doesn't have counts from its first.
+    public func cycled(by offset: Int, in sources: [PickerSource]) -> PickerSource {
+        guard !sources.isEmpty else { return self }
+        let index = sources.firstIndex(of: self) ?? 0
+        let count = sources.count
+        return sources[((index + offset) % count + count) % count]
     }
 
     /// Whether the source shows your things of `kind`: every kind in All Sources and Favorites (which shows only what
@@ -86,6 +105,21 @@ public enum PickerSource: String, CaseIterable, Sendable {
     public var showsGiphyGIFs: Bool { self == .all || self == .giphyGIFs }
     public var showsGiphyStickers: Bool { self == .giphyStickers }
     public var showsTemplates: Bool { self == .all || self == .classicMemes }
+}
+
+/// Where the GIFs and Stickers sources come from: GIPHY or KLIPY. A setting, so the menu names kinds, not services.
+public enum GIFService: String, Codable, CaseIterable, Sendable {
+    case giphy, klipy
+
+    /// The service the GIFs and Stickers sources use: the one picked (`preferred`) while it has a key, else GIPHY
+    /// with a key, else KLIPY with a key, else GIPHY (whose sources then say to set a key).
+    public static func resolved(preferred: GIFService?, giphyHasKey: Bool, klipyHasKey: Bool) -> GIFService {
+        func hasKey(_ service: GIFService) -> Bool { service == .giphy ? giphyHasKey : klipyHasKey }
+        if let preferred, hasKey(preferred) { return preferred }
+        if giphyHasKey { return .giphy }
+        if klipyHasKey { return .klipy }
+        return .giphy
+    }
 }
 
 /// What one of your things is, for the sources: a sticker (cut out), a GIF (animated) or a meme (a still image).
