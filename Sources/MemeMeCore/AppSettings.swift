@@ -16,6 +16,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var webDiscoverEnabled: Bool = true
     public var giphyAPIKey: String? = nil               // overrides Info.plist GiphyAPIKey
     public var klipyAPIKey: String? = nil               // overrides Info.plist KlipyAPIKey
+    /// Where the GIFs and Stickers sources come from (menu-bar icon → GIFs From); nil = GIPHY, or KLIPY when only it
+    /// has a key (`GIFService.resolved`).
+    public var gifService: GIFService? = nil
     public var hasCompletedFirstRun: Bool = false
     public var libraryOfferDismissals: Int = 0
     public var libraryOfferAccepted: Bool = false
@@ -71,7 +74,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case hotKeyKeyCode, hotKeyModifiers, hotKeyChosen, screenCutKeyCode, screenCutModifiers, openAtLogin, stickerPolicy, groupFaces, watchedFolders, collectingPausedUntil
-        case webDiscoverEnabled, giphyAPIKey, klipyAPIKey, hasCompletedFirstRun, libraryOfferDismissals, libraryOfferAccepted, baseline
+        case webDiscoverEnabled, giphyAPIKey, klipyAPIKey, gifService, hasCompletedFirstRun, libraryOfferDismissals, libraryOfferAccepted, baseline
         case skippedUpdateBuild, matchingModel
     }
 
@@ -94,6 +97,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         webDiscoverEnabled = container.decodeLenient(Bool.self, forKey: .webDiscoverEnabled, default: defaults.webDiscoverEnabled)
         giphyAPIKey = container.decodeLenientIfPresent(String.self, forKey: .giphyAPIKey)
         klipyAPIKey = container.decodeLenientIfPresent(String.self, forKey: .klipyAPIKey)
+        gifService = container.decodeLenientIfPresent(GIFService.self, forKey: .gifService)
         hasCompletedFirstRun = container.decodeLenient(Bool.self, forKey: .hasCompletedFirstRun, default: defaults.hasCompletedFirstRun)
         libraryOfferDismissals = container.decodeLenient(Int.self, forKey: .libraryOfferDismissals, default: defaults.libraryOfferDismissals)
         libraryOfferAccepted = container.decodeLenient(Bool.self, forKey: .libraryOfferAccepted, default: defaults.libraryOfferAccepted)
@@ -117,6 +121,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         try container.encode(webDiscoverEnabled, forKey: .webDiscoverEnabled)
         try container.encodeIfPresent(giphyAPIKey, forKey: .giphyAPIKey)
         try container.encodeIfPresent(klipyAPIKey, forKey: .klipyAPIKey)
+        try container.encodeIfPresent(gifService, forKey: .gifService)
         try container.encode(hasCompletedFirstRun, forKey: .hasCompletedFirstRun)
         try container.encode(libraryOfferDismissals, forKey: .libraryOfferDismissals)
         try container.encode(libraryOfferAccepted, forKey: .libraryOfferAccepted)

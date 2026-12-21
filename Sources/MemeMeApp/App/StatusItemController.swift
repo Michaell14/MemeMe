@@ -366,6 +366,21 @@ import SwiftUI
             }
         }
         menu.addItem(makeItem(klipyTitle, action: #selector(setKlipyAPIKey(_:))))
+        // The panel's GIFs and Stickers sources come from one service; a choice only once both have a key.
+        if model.web.hasAPIKey && model.klipy.hasAPIKey {
+            let servicesMenu = NSMenu(title: "GIFs From")
+            servicesMenu.autoenablesItems = false
+            let current = model.gifService
+            for service in GIFService.allCases {
+                let item = makeItem(service == .giphy ? "GIPHY" : "KLIPY", action: #selector(setGIFService(_:)))
+                item.representedObject = service.rawValue
+                item.state = current == service ? .on : .off
+                servicesMenu.addItem(item)
+            }
+            let services = NSMenuItem(title: "GIFs From", action: nil, keyEquivalent: "")
+            services.submenu = servicesMenu
+            menu.addItem(services)
+        }
 
         menu.addItem(.separator())
         let photosMenu = NSMenu(title: "Photos with People")
@@ -529,6 +544,11 @@ import SwiftUI
 
         guard FrontModal.run(alert) == .alertFirstButtonReturn else { return nil }
         return field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    @objc private func setGIFService(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let service = GIFService(rawValue: raw) else { return }
+        model.setGIFService(service)
     }
 
     @objc private func setStickerPolicy(_ sender: NSMenuItem) {

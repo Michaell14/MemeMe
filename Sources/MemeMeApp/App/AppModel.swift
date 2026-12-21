@@ -956,9 +956,32 @@ private struct DescribedPhrase {
         normalizeFocus()
     }
 
-    /// Tab and Shift-Tab: the next or the previous source, wrapping around.
+    /// Tab and Shift-Tab: the next or the previous source of the menu, wrapping around.
     func cycleSource(by offset: Int) {
-        selectSource(source.cycled(by: offset))
+        selectSource(source.from(gifService).cycled(by: offset, in: menuSources))
+    }
+
+    /// Where the GIFs and Stickers sources come from: the service picked in the menu-bar menu while it has a key,
+    /// else whichever has one (GIPHY first).
+    var gifService: GIFService {
+        GIFService.resolved(preferred: store.settings.gifService, giphyHasKey: web.hasAPIKey,
+                            klipyHasKey: klipy.hasAPIKey)
+    }
+
+    /// Menu-bar icon → GIFs From: the GIFs and Stickers sources come from `service`; one of them showing switches.
+    func setGIFService(_ service: GIFService) {
+        var settings = store.settings
+        settings.gifService = service
+        store.settings = settings
+        saveSoon()
+        selectSource(source.from(gifService))
+    }
+
+    /// The sources the menu lists (and Tab goes through): by kind, the GIF service a setting; My Emoji while this
+    /// Mac can make emoji or you made one.
+    var menuSources: [PickerSource] {
+        PickerSource.menu(gifService: gifService,
+                          showsEmoji: emojiMaker.mayBeAvailable || hasMadeEmoji || source == .emoji)
     }
 
     /// The bottom bar's main action: "Copy GIF", "Copy Sticker", "Copy Image".
@@ -1095,12 +1118,13 @@ private struct DescribedPhrase {
 
     private var sourceRows: [MenuRow] {
         var previousGroup: Int?
-        return PickerSource.allCases.map { item in
+        let checked = source.from(gifService)
+        return menuSources.map { item in
             let starts = previousGroup.map { $0 != item.group } ?? false
             previousGroup = item.group
             let letter = item.letter
             return MenuRow(id: item.rawValue, title: item.title, symbol: letter == nil ? AppModel.symbol(for: item) : nil,
-                           letter: letter, keys: [], isChecked: item == source, startsGroup: starts)
+                           letter: letter, keys: [], isChecked: item == checked, startsGroup: starts)
         }
     }
 
