@@ -45,9 +45,11 @@ struct LivingMascot: View {
     var body: some View {
         MascotView(face: shown)
             .offset(y: isUp ? -5 : 0)
-            .onAppear {
-                guard floats, !reduceMotion else { return }
-                withAnimation(.easeInOut(duration: 1.7).repeatForever(autoreverses: true)) { isUp = true }
+            .onChange(of: floats && !reduceMotion, initial: true) { _, isFloating in
+                // Going back down with an animation of its own is what ends the repeating one.
+                withAnimation(isFloating ? .easeInOut(duration: 1.7).repeatForever(autoreverses: true) : .easeOut(duration: 0.25)) {
+                    isUp = isFloating
+                }
             }
             .task {
                 while !Task.isCancelled {

@@ -33,6 +33,8 @@ public struct FaceWarmUp: Equatable, Sendable {
     @discardableResult
     public mutating func ingest(_ sample: ExpressionSample, baseline: RestingBaseline) -> Bool {
         guard let challenge, sample.timestamp >= pausedUntil else { return false }
+        // Too long without the face, or without any frame (the camera was off in between): the hold starts over.
+        if let lastMatch, sample.timestamp - lastMatch > FaceWarmUp.grace { drop() }
         if let word = FaceWarmUp.word(for: challenge, in: sample, baseline: baseline) {
             let start = holdStart ?? sample.timestamp
             holdStart = start
@@ -45,7 +47,6 @@ public struct FaceWarmUp: Equatable, Sendable {
             drop()
             return true
         }
-        if let lastMatch, sample.timestamp - lastMatch > FaceWarmUp.grace { drop() }
         return false
     }
 
