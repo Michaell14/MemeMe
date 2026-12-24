@@ -12,7 +12,7 @@ Requires macOS 14 (Sonoma) or later, on Apple silicon or Intel.
 
 Download `MemeMe.dmg` from the website or from the [latest release](https://github.com/Michaell14/MemeMe/releases/latest). Open it and, in the window that appears, drag MemeMe onto the Applications folder.
 
-Releases are signed with a Developer ID and notarized by Apple, so there is nothing to allow in System Settings: on the first launch macOS asks once whether to open an app downloaded from the internet, and MemeMe asks for the camera.
+Releases are signed with a Developer ID and notarized by Apple, so there is nothing to allow in System Settings: on the first launch macOS asks once whether to open an app downloaded from the internet, and a short welcome window shows you around (menu-bar icon → **Welcome Tour…** brings it back).
 
 Builds that are not releases (CI artifacts from branches and pull requests, local builds) and releases from before Developer ID signing are signed ad hoc and not notarized, so Gatekeeper blocks their first launch:
 
@@ -89,7 +89,7 @@ Every change to the app on the default branch is released automatically. When `S
 | Strike a pose | Arms up, a T-pose, a flex, a dab, hands on hips, arms crossed, one arm up, a wave (palm open to the camera), a bow, hands on your head, a facepalm, a shrug, clapping, a thumbs up, peace, pointing: memes with that pose come first, GIPHY and the classic memes are searched for it, and the word beside the notch names the pose. Any other finger pattern (horns, hang loose, finger guns) counts as a hand sign too, except while a hand rests in front of you holding a phone or a mug. A pose with no word of its own (one arm flexed, horns, a hand on your chin) is named in a few words on your Mac ("flexing", "rock on", "thinking") and searched by them: by Apple's on-device model on macOS 26 with Apple Intelligence on (sparkles beside the word), else by MemeMe's own rules. Step back so your arms (and hips) are in view, and hold each pose for a second |
 | Space | Use the current face now, even a neutral one (only while the search field is empty) |
 | ⌥S, ⇧Space or ✂ Clip me (while face search is on) | Clip your reaction as a sticker: tap for a still one, hold for a moving one of up to 3 s. You are cut out on your Mac (Apple's subject lifting), saved to My Stickers and copied at once, ready to paste; **Rename** or **Undo** on the notice, and chips to file it in your groups |
-| ↵, ⌘1–⌘9, click | Copy the focused, numbered or clicked result and close (⌘1–⌘9: the tiles in order, row by row) |
+| ↵, ⌘1–⌘9, click | Copy the focused, numbered or clicked result and close (⌘1–⌘9: the tiles in order, row by row; hold ⌘ to see their numbers) |
 | Arrow keys | Move the focus through the grid |
 | ⌘K | Actions for the selected result: Copy, Copy Link (⇧⌘C), Copy Markdown (⌥⌘C), Add to Favorites (⌘S), More Like This (⌘M), a sticker's Groups (check one to file it there, or New Group…), Show in Finder (⇧⌘R), Open on GIPHY (⌘O), Delete Sticker / Image / GIF (⌘⌫) |
 | ⌘P, or the source button | Where results come from, by kind: All; GIFs, Stickers, Memes (the classic ones); Favorites, My Stickers, My Memes (found on your Mac), My Emoji (when this Mac can make emoji). GIFs and Stickers come from GIPHY, or KLIPY when only it has a key; with both keys, menu-bar icon → **GIFs From** picks one |
@@ -178,6 +178,7 @@ Sources/MemeMeCore/           Foundation-only logic, also builds on Linux
   EmotionMatcher, EmotionIndex, the emotion matcher: score, routing, index file; PIL-exact preprocessing
   RGBImage
   EarlyMoodTrigger, TileRows     when a held face's mood is clear (early GIPHY search); keyboard focus across the grid
+  MascotFace, FaceWarmUp        the mascot's face (copied from yours, or a mood's); the welcome window's three faces to hold
   PickerSource                  the sources (All, GIFs, Stickers, Memes, My Stickers, …), the menu's list, the GIF service, All's first row
   Mood, MemeTemplateCatalog     face → mood word for GIPHY; the classic memes for a mood, words or a described pose
   PoseDescription               a pose with no word of its own in words: facts for the on-device model, a phrase by rule
@@ -194,7 +195,8 @@ Sources/MemeMeApp/            the macOS app (AppKit + SwiftUI)
   Web/                          GIPHY search and media for GIPHY's GIFs and stickers
   Stickers/                     subject lifting into die-cut stickers, friend grouping
   System/                       clipboard, Low Power / network conditions
-  UI/                           the search panel (search bar, source menu, grid, camera column, actions, bottom bar), footer, setup card, HUD, sticker popover
+  Welcome/                      the first-launch window: its steps, the orange stage, the warm-up
+  UI/                           the mascot, the search panel (search bar, source menu, grid, camera column, actions, bottom bar), footer, setup card, HUD, sticker popover
   Update/                       update checks, download and verification, one-click install
 Tests/MemeMeCoreTests/        XCTest suite for the core
 VERSION                       the marketing version; the build number is the commit count

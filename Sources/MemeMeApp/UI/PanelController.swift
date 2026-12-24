@@ -267,8 +267,12 @@ final class PanelController: NSObject {
 
     private func installMonitors() {
         removeMonitors()
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .flagsChanged]) { [weak self] event in
             guard let self else { return event }
+            if event.type == .flagsChanged {
+                self.handleFlagsChanged(event)
+                return event
+            }
             if event.type == .keyUp {
                 return self.handleKeyUp(event)
             }
@@ -456,9 +460,16 @@ final class PanelController: NSObject {
         static let up: UInt16 = 126
     }
 
+    /// ⌘ held on its own shows which tile each of ⌘1–⌘9 picks.
+    private func handleFlagsChanged(_ event: NSEvent) {
+        let held = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        model.commandKeyChanged(isDown: held == .command && panel.isVisible && panel.isKeyWindow)
+    }
+
     /// Returns nil when the key was handled; otherwise the event continues to the search field.
     private func handleKeyDown(_ event: NSEvent) -> NSEvent? {
         guard panel.isVisible, panel.isKeyWindow || event.window === panel else { return event }
+        model.commandKeyChanged(isDown: false)
         // Let an input method finish composing (marked text) before we interpret keys.
         if let editor = panel.firstResponder as? NSTextView, editor.hasMarkedText() {
             return event

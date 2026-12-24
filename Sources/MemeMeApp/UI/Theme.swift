@@ -80,6 +80,12 @@ enum Theme {
     static let tileEdge: Color = Color.white.opacity(0.12)
     static let tileEdgeHover: Color = Color.white.opacity(0.32)
 
+    // MARK: The mascot (the app icon's M) and the welcome window's stage, in the icon's colors
+
+    static let mascotInk: Color = rgb(0x171B2E)
+    static let stageTop: Color = rgb(0xFFAE72)
+    static let stageBottom: Color = rgb(0xEC6431)
+
     // MARK: The names the views use, on Notch Black
 
     static let background: Color = ground
@@ -124,12 +130,30 @@ enum Theme {
 
 // MARK: - Shared panel controls
 
+/// Tells its content whether the pointer is over it: a button style can't keep that itself.
+struct Hovering<Content: View>: View {
+    @ViewBuilder let content: (Bool) -> Content
+    @State private var isHovered = false
+
+    var body: some View {
+        content(isHovered)
+            .onHover { isHovered = $0 }
+            .animation(.easeOut(duration: 0.12), value: isHovered)
+    }
+}
+
 /// Small outlined capsule ("Clear", "Keep it", "More like this", "+ your face ×").
 struct PanelCapsuleButtonStyle: ButtonStyle {
     var fontSize: CGFloat = 12
     var foreground: Color = Theme.text
 
     func makeBody(configuration: Configuration) -> some View {
+        Hovering { isHovered in
+            capsule(configuration, isHovered: isHovered)
+        }
+    }
+
+    private func capsule(_ configuration: Configuration, isHovered: Bool) -> some View {
         configuration.label
             .font(.system(size: fontSize))
             .foregroundColor(foreground)
@@ -137,7 +161,7 @@ struct PanelCapsuleButtonStyle: ButtonStyle {
             .padding(.horizontal, fontSize < 12 ? 8 : 10)
             .padding(.vertical, fontSize < 12 ? 3 : 4)
             .background(
-                Capsule().fill(configuration.isPressed ? Theme.surface : Color.clear)
+                Capsule().fill(configuration.isPressed ? Theme.glassFillStrong : (isHovered ? Theme.glassFill : Color.clear))
             )
             .overlay(
                 Capsule().strokeBorder(Theme.chipBorder, lineWidth: 1)
@@ -153,6 +177,13 @@ struct PanelFilledButtonStyle: ButtonStyle {
     var cornerRadius: CGFloat = 8
 
     func makeBody(configuration: Configuration) -> some View {
+        Hovering { isHovered in
+            filled(configuration)
+                .brightness(isHovered && !configuration.isPressed ? 0.05 : 0)
+        }
+    }
+
+    private func filled(_ configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: fontSize, weight: .bold))
             .foregroundColor(Theme.onAccent)
@@ -174,6 +205,13 @@ struct PanelLinkButtonStyle: ButtonStyle {
     var color: Color = Theme.link
 
     func makeBody(configuration: Configuration) -> some View {
+        Hovering { isHovered in
+            link(configuration)
+                .underline(isHovered)
+        }
+    }
+
+    private func link(_ configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: fontSize))
             .foregroundColor(color.opacity(configuration.isPressed ? 0.7 : 1))

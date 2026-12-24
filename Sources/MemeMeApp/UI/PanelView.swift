@@ -74,6 +74,7 @@ struct PanelView: View {
             queryGlyph
             if model.queryText.isEmpty, let readout = model.readout {
                 faceToken(readout)
+                    .transition(.scale(scale: 0.8, anchor: .leading).combined(with: .opacity))
             }
             ZStack(alignment: .leading) {
                 if model.queryText.isEmpty {
@@ -93,10 +94,34 @@ struct PanelView: View {
                     .accessibilityLabel("Search GIFs, stickers and memes, or drop or paste an image")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            if !model.queryText.isEmpty {
+                clearButton
+            }
             sourceButton
         }
         .padding(.horizontal, Theme.gridPadding)
         .frame(height: Theme.searchBarHeight)
+        // A face caught pops its word into the field.
+        .animation(.spring(response: 0.28, dampingFraction: 0.72), value: model.readout?.word)
+    }
+
+    /// × at the end of what was typed: what Esc does.
+    private var clearButton: some View {
+        Button {
+            model.queryText = ""
+            focus = .search
+        } label: {
+            Hovering { isHovered in
+                Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: 14))
+                    .foregroundColor(isHovered ? Theme.text : Theme.mutedText)
+                    .frame(width: 24, height: 24)
+                    .contentShape(Rectangle())
+            }
+        }
+        .buttonStyle(.plain)
+        .help("Clear (esc)")
+        .accessibilityLabel("Clear the search")
     }
 
     private var queryGlyph: some View {
