@@ -97,8 +97,8 @@ private enum MascotArt {
             context.stroke(arc, with: .color(ink), style: StrokeStyle(lineWidth: 20, lineCap: .round))
             return
         }
-        let width = 33 * (1 + (open - 1) * 0.3)
-        let height = 33 * open
+        let width: CGFloat = 33 * (1 + (CGFloat(open) - 1) * 0.3)
+        let height: CGFloat = 33 * CGFloat(open)
         context.fill(Path(ellipseIn: CGRect(x: center.x - width, y: center.y - height, width: width * 2, height: height * 2)),
                      with: .color(ink))
     }
@@ -107,26 +107,30 @@ private enum MascotArt {
     private static func drawBrow(over eye: CGPoint, raise: Double, inward: CGFloat, ink: Color, in context: GraphicsContext) {
         let strength = min(1, abs(raise) * 1.6)
         guard strength > 0.02 else { return }
-        let y = eye.y - 62 - max(0, raise) * 14
-        let slant = raise < 0 ? 20 * -raise : 0
+        let lift = CGFloat(max(0, raise))
+        let y: CGFloat = eye.y - 62 - lift * 14
+        let slant: CGFloat = 20 * CGFloat(max(0, -raise))
         var brow = Path()
         brow.move(to: CGPoint(x: eye.x - inward * 32, y: y - slant * 0.4))
         brow.addQuadCurve(to: CGPoint(x: eye.x + inward * 32, y: y + slant),
-                          control: CGPoint(x: eye.x, y: y - max(0, raise) * 22))
+                          control: CGPoint(x: eye.x, y: y - lift * 22))
         context.stroke(brow, with: .color(ink.opacity(strength)), style: StrokeStyle(lineWidth: 17, lineCap: .round))
     }
 
     /// One outline for every mouth: closed, its lips meet in the icon's smile (or a frown); open, the lower one drops.
     private static func drawMouth(_ face: MascotFace, ink: Color, in context: GraphicsContext) {
-        let open = min(1, max(0, face.mouthOpen))
-        let half = 54 * face.mouthWidth
-        let y = mouth.y + (face.smile < 0 ? 26 * -face.smile : 0) - open * 14
+        let open: CGFloat = min(1, max(0, CGFloat(face.mouthOpen)))
+        let half: CGFloat = 54 * CGFloat(face.mouthWidth)
+        let smile = CGFloat(face.smile), tongue = CGFloat(face.tongue)
+        let frownDrop: CGFloat = 26 * max(0, -smile)
+        let y: CGFloat = mouth.y + frownDrop - open * 14
         let left = CGPoint(x: mouth.x - half, y: y), right = CGPoint(x: mouth.x + half, y: y)
-        let bend = 58 * face.smile
+        let bend: CGFloat = 58 * smile
         // As cubic curves: 2/3 of a quadratic's bend; an open mouth's sides go straight down, so it rounds out.
-        let upper = (bend * (1 - 0.7 * min(1, open * 2)) - open * 42) * 2 / 3
-        let lower = (bend + open * 128) * 2 / 3
-        let pinch = half * 2 / 3 * (1 - open)
+        let flattened: CGFloat = 1 - 0.7 * min(1, open * 2)
+        let upper: CGFloat = (bend * flattened - open * 42) * 2 / 3
+        let lower: CGFloat = (bend + open * 128) * 2 / 3
+        let pinch: CGFloat = half * 2 / 3 * (1 - open)
         var path = Path()
         path.move(to: left)
         path.addCurve(to: right, control1: CGPoint(x: left.x + pinch, y: y + upper),
@@ -137,8 +141,8 @@ private enum MascotArt {
         context.fill(path, with: .color(ink))
         context.stroke(path, with: .color(ink), style: StrokeStyle(lineWidth: 30, lineCap: .round, lineJoin: .round))
 
-        let bottom = y + lower * 0.75
-        if open > 0.3, face.tongue < 0.5 {
+        let bottom: CGFloat = y + lower * 0.75
+        if open > 0.3, tongue < 0.5 {
             // The tongue at the bottom of an open mouth.
             var inside = context
             inside.clip(to: path)
@@ -146,9 +150,9 @@ private enum MascotArt {
             inside.fill(Path(ellipseIn: CGRect(x: mouth.x - half * 0.6, y: bottom - 22, width: half * 1.2, height: 56)),
                         with: .color(tongueColor))
         }
-        if face.tongue > 0.02 {
-            let top = y + lower * 0.3
-            let length = 24 + 54 * face.tongue
+        if tongue > 0.02 {
+            let top: CGFloat = y + lower * 0.3
+            let length: CGFloat = 24 + 54 * tongue
             context.fill(Path(roundedRect: CGRect(x: mouth.x - 25, y: top, width: 50, height: length), cornerRadius: 25),
                          with: .color(tongueColor))
             var crease = Path()
