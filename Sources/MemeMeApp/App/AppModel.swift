@@ -449,6 +449,9 @@ private struct DescribedPhrase {
     @Published private(set) var screenCutHotKey: HotKeyShortcut = .screenCut
     @Published private(set) var screenCutHotKeyAvailable: Bool = true
     @Published private(set) var isPanelVisible: Bool = false
+    /// ⌘ is being held: the first nine tiles show their numbers.
+    @Published private(set) var showsTileNumbers = false
+    private var tileNumbersTask: Task<Void, Never>?
     /// A tile of the panel is being dragged out: the panel takes no drop of its own tile (set and cleared by the
     /// panel controller, which watches the drag).
     @Published var isDraggingTile: Bool = false
@@ -496,6 +499,9 @@ private struct DescribedPhrase {
     func requestScreenCut() {
         onRequestScreenCut?()
     }
+
+    /// While the welcome window reads your face, the camera's samples go to it instead of the search.
+    var onWelcomeSample: ((ExpressionSample) -> Void)?
 
     /// Opening the panel with camera access undecided asks for it 0.6 s later (first run).
     /// Tests turn this off so opening the panel never schedules the system prompt.
@@ -907,6 +913,7 @@ private struct DescribedPhrase {
 
     func panelDidHide() {
         isPanelVisible = false
+        commandKeyChanged(isDown: false)
         discardEmojiCandidates()
         closeMenu()
         cancelClip()
@@ -2000,6 +2007,44 @@ private struct DescribedPhrase {
         saveSoon()
     }
 
+    /// The resting face, learned a little by the welcome window's warm-up and on by the search.
+    var baseline: RestingBaseline {
+        get { tracker.baseline }
+        set {
+            tracker.baseline = newValue
+            persistBaseline()
+            saveSoon()
+        }
+    }
+
+    /// The welcome window was gone through: the first pick just copies and closes, without the You're-set card, which
+    /// says the same.
+    func completeFirstRun() {
+        guard !store.settings.hasCompletedFirstRun else { return }
+        var settings = store.settings
+        settings.hasCompletedFirstRun = true
+        store.settings = settings
+        saveSoon()
+    }
+
+    // MARK: - ⌘1–⌘9 on the tiles
+
+    /// ⌘ held on its own for a moment numbers the first nine tiles; any key, or letting go, clears them.
+    func commandKeyChanged(isDown: Bool) {
+        tileNumbersTask?.cancel()
+        tileNumbersTask = nil
+        guard isDown, menu == nil, isPanelVisible else {
+            if showsTileNumbers { showsTileNumbers = false }
+            return
+        }
+        tileNumbersTask = Task { [weak self] in
+            // Not for a quick ⌘K or ⌘F.
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            guard let self, !Task.isCancelled, self.isPanelVisible else { return }
+            self.showsTileNumbers = true
+        }
+    }
+
     func dismissSetupCard() {
         guard showSetupCard else { return }
         showSetupCard = false
@@ -2513,6 +2558,10 @@ private struct DescribedPhrase {
     // MARK: - Camera
 
     private func handleSample(_ sample: ExpressionSample) {
+        if let onWelcomeSample {
+            onWelcomeSample(sample)
+            return
+        }
         guard isPanelVisible, !showSetupCard else { return }
         if mode == .warming {
             mode = .live
@@ -3463,6 +3512,19 @@ private struct DescribedPhrase {
         if isGiphyLoading { return nil }
         if giphyUnavailable { return "GIPHY isn’t answering right now." }
         return giphyQuery == nil ? "Make a face or a pose for GIFs from GIPHY." : "Nothing on GIPHY for this one."
+    }
+
+    /// The mascot's face over an empty grid: puzzled by words nothing matches, sorry when a service doesn't answer.
+    var emptyGridFace: MascotFace {
+        if mode == .text { return MascotFace(.confused) }
+        let isDown: Bool
+        switch source {
+        case .giphyGIFs: isDown = giphyUnavailable
+        case .giphyStickers, .klipyGIFs, .klipyStickers: isDown = feedUnavailable
+        case .classicMemes: isDown = templatesUnavailable
+        default: isDown = false
+        }
+        return isDown ? MascotFace(.sad) : .icon
     }
 
     private var stickersEmptyMessage: String {

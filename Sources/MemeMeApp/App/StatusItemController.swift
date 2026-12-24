@@ -10,6 +10,7 @@ import SwiftUI
     private let model: AppModel
     private let popoverModel: StickerPopoverModel
     private let openPanel: @MainActor () -> Void
+    private let openWelcome: @MainActor () -> Void
     private let statusItem: NSStatusItem
     private let menu: NSMenu
     private let menuDelegate: StatusMenuDelegate
@@ -32,10 +33,12 @@ import SwiftUI
         return badged ? "\(name). An update is ready." : "\(name). Drop images here to keep them."
     }
 
-    init(model: AppModel, popoverModel: StickerPopoverModel, openPanel: @escaping @MainActor () -> Void) {
+    init(model: AppModel, popoverModel: StickerPopoverModel, openPanel: @escaping @MainActor () -> Void,
+         openWelcome: @escaping @MainActor () -> Void) {
         self.model = model
         self.popoverModel = popoverModel
         self.openPanel = openPanel
+        self.openWelcome = openWelcome
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         self.menu = NSMenu(title: "MemeMe")
         self.menuDelegate = StatusMenuDelegate()
@@ -419,6 +422,7 @@ import SwiftUI
         shortcuts.submenu = shortcutsMenu
         menu.addItem(shortcuts)
         menu.addItem(makeItem("Show Library in Finder", action: #selector(showLibrary(_:))))
+        menu.addItem(makeItem("Welcome Tour…", action: #selector(showWelcome(_:))))
 
         if updates.isEnabled {
             menu.addItem(.separator())
@@ -466,6 +470,10 @@ import SwiftUI
 
     @objc private func openMemeMe(_ sender: Any?) {
         openPanel()
+    }
+
+    @objc private func showWelcome(_ sender: Any?) {
+        openWelcome()
     }
 
     @objc private func toggleFolder(_ sender: NSMenuItem) {

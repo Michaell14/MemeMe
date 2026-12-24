@@ -1,0 +1,40 @@
+name: UI snapshots
+
+# Pictures of the welcome window and the panel, as an artifact, to see a design change without a Mac. Run by hand
+# (Actions → UI snapshots → Run workflow), or by a push whose commit message contains [ui-snapshots]. Nothing is compared.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ui-snapshots-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  snapshots:
+    name: UI snapshots
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ui-snapshots]')
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Render
+        env:
+          MEMEME_SNAPSHOT_DIR: ${{ github.workspace }}/build/ui-snapshots
+        run: swift test --filter "MemeMeAppTests.UISnapshotTests"
+
+      - name: Upload the snapshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-snapshots
+          path: build/ui-snapshots
+          if-no-files-found: error

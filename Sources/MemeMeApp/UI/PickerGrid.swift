@@ -151,6 +151,8 @@ struct PickerGrid: View {
         let filledRows = layout.rows.counts.count
         // While more is on its way, placeholders finish the last row and add one more.
         let rowCount = layout.isLoading ? filledRows + 1 : filledRows
+        // While ⌘ is held: the slots ⌘1–⌘9 pick, in order.
+        let numbered = model.showsTileNumbers ? (0..<9).compactMap { layout.slot(ofTile: $0) } : []
         return ScrollViewReader { proxy in
             ScrollView(.vertical, showsIndicators: false) {
                 // Lazy: only the rows in view (two and a peek) are built and load their pictures; the rest as they
@@ -173,7 +175,7 @@ struct PickerGrid: View {
                             }
                             HStack(alignment: .top, spacing: Theme.gridSpacing) {
                                 ForEach(0..<columns, id: \.self) { column in
-                                    cell(row * columns + column, layout: layout, size: size)
+                                    cell(row * columns + column, layout: layout, size: size, numbered: numbered)
                                 }
                             }
                         }
@@ -228,7 +230,7 @@ struct PickerGrid: View {
     }
 
     @ViewBuilder
-    private func cell(_ slot: Int, layout: PickerLayout, size: CGFloat) -> some View {
+    private func cell(_ slot: Int, layout: PickerLayout, size: CGFloat, numbered: [Int]) -> some View {
         if let pick = layout.pick(at: slot) {
             // The tile gets plain values, not the model to observe, so a keystroke or a camera frame redraws only
             // the tiles whose values changed. A hidden panel has no focused tile, so no GIF plays behind it.
@@ -237,7 +239,7 @@ struct PickerGrid: View {
                 return false
             }()
             PickerTile(pick: pick, size: size, isFocused: model.isPanelVisible && model.focusedIndex == slot,
-                       isNew: isNew, canSave: model.canSave(pick), isSaved: model.isSaved(pick), model: model)
+                       isNew: isNew, number: numbered.firstIndex(of: slot).map { $0 + 1 }, canSave: model.canSave(pick), isSaved: model.isSaved(pick), model: model)
                 .onHover { inside in
                     if inside {
                         model.hover(index: slot)
@@ -305,6 +307,7 @@ struct PickerGrid: View {
                     .frame(width: size * 0.6, height: 8)
                     .frame(height: titleHeight)
             }
+            .modifier(Breathing(delay: Double(slot % max(1, layout.columns)) * 0.12))
             .accessibilityHidden(true)
         } else {
             Color.clear
@@ -317,6 +320,13 @@ struct PickerGrid: View {
 
     private func emptyState(_ layout: PickerLayout) -> some View {
         VStack(spacing: 10) {
+            // Not over the emoji options, which leave no room for it.
+            if model.emojiCandidateWords == nil {
+                LivingMascot(face: model.emptyGridFace)
+                    .frame(width: 92)
+                    .animation(.spring(response: 0.35, dampingFraction: 0.7), value: model.emptyGridFace)
+                    .padding(.bottom, 6)
+            }
             if let message = layout.message, !message.isEmpty {
                 Text(verbatim: message)
                     .font(.system(size: 13))
@@ -332,6 +342,12 @@ struct PickerGrid: View {
             } else if let words = model.emojiOffer {
                 Button("Make “\(words)” with Image Playground") {
                     model.makeEmoji()
+                }
+                .buttonStyle(PanelCapsuleButtonStyle(fontSize: 12, foreground: Theme.text))
+            }
+            if model.mode == .text && model.source != .all && model.source != .emoji {
+                Button("Search all sources") {
+                    model.selectSource(.all)
                 }
                 .buttonStyle(PanelCapsuleButtonStyle(fontSize: 12, foreground: Theme.text))
             }
@@ -351,6 +367,23 @@ struct PickerGrid: View {
         }
         .padding(.horizontal, 40)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// A placeholder tile while its result is on the way: it dims and comes back, a wave across the row. Still with Reduce
+/// Motion.
+private struct Breathing: ViewModifier {
+    let delay: Double
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isDim = false
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(isDim ? 0.4 : 1)
+            .onAppear {
+                guard !reduceMotion else { return }
+                withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true).delay(delay)) { isDim = true }
+            }
     }
 }
 
@@ -557,6 +590,8 @@ struct PickerTile: View {
     let isFocused: Bool
     /// Clip me's sticker, just made: "NEW".
     let isNew: Bool
+    /// ⌘ is held: the digit that picks it, 1–9.
+    var number: Int?
     /// One of yours, so it can be starred; and whether it is.
     let canSave: Bool
     let isSaved: Bool
@@ -568,11 +603,12 @@ struct PickerTile: View {
     private let cornerRadius: CGFloat = Theme.tileRadius
 
     init(pick: Pick, size: CGFloat, isFocused: Bool,
-         isNew: Bool, canSave: Bool, isSaved: Bool, model: AppModel) {
+         isNew: Bool, number: Int? = nil, canSave: Bool, isSaved: Bool, model: AppModel) {
         self.pick = pick
         self.size = size
         self.isFocused = isFocused
         self.isNew = isNew
+        self.number = number
         self.canSave = canSave
         self.isSaved = isSaved
         self.model = model
@@ -614,6 +650,7 @@ struct PickerTile: View {
             .shadow(color: .black.opacity(isHovered && !isFocused ? 0.3 : 0), radius: 12, x: 0, y: 10)
             .overlay(alignment: .topTrailing) { saveControl }
             .overlay(alignment: .topLeading) { newTag }
+            .overlay(alignment: .bottomLeading) { numberTag }
             .overlay { ring }
             .offset(y: isHovered && !isFocused ? -2 : 0)
             .animation(.easeOut(duration: 0.14), value: isHovered)
@@ -654,6 +691,26 @@ struct PickerTile: View {
                 .padding(6)
                 .allowsHitTesting(false)
         }
+    }
+
+    /// "⌘3" while ⌘ is held.
+    private var numberTag: some View {
+        ZStack {
+            if let number {
+                Text(verbatim: "⌘\(number)")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(Theme.text)
+                    .padding(.horizontal, 7)
+                    .frame(height: 22)
+                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.black.opacity(0.78)))
+                    .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Theme.glassEdge, lineWidth: 1))
+                    .padding(6)
+                    .transition(.scale(scale: 0.7, anchor: .bottomLeading).combined(with: .opacity))
+            }
+        }
+        .animation(.easeOut(duration: 0.12), value: number)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     /// Pointing at one of yours: ☆ (★ once starred). Otherwise a starred one shows its star.

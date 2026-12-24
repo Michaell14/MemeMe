@@ -100,13 +100,13 @@ struct FaceColumn: View {
         case .live:
             LiveMirror(camera: model.camera)
         case .text:
-            MirrorSilhouette(size: size)
+            WaitingMascot(size: size)
         case .image, .moreLike:
             QueryImageMirror(url: model.queryImageURL ?? model.moreLikeItem?.fileURL, size: size)
         case .cameraOff:
             DropWell(size: size)
         case .idle, .prompt, .warming, .cameraBusy:
-            MirrorSilhouette(size: size)
+            WaitingMascot(size: size)
         }
     }
 
@@ -236,15 +236,14 @@ private struct QueryImageMirror: View {
     }
 }
 
-/// Head-and-shoulders placeholder while the camera is off or starting.
-private struct MirrorSilhouette: View {
+/// The mascot, while the camera is off or starting.
+private struct WaitingMascot: View {
     let size: CGFloat
 
     var body: some View {
-        SilhouetteShape()
-            .fill(Theme.text.opacity(0.18))
+        LivingMascot(face: .icon)
+            .frame(width: size * 0.62)
             .frame(width: size, height: size)
-            .accessibilityHidden(true)
     }
 }
 
@@ -269,29 +268,6 @@ private struct DropWell: View {
             .padding(14)
         }
         .frame(width: size, height: size)
-    }
-}
-
-/// Head (circle) and shoulders (two curves) in a 100 × 100 design space.
-private struct SilhouetteShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        let scaleX = rect.width / 100
-        let scaleY = rect.height / 100
-        func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
-            CGPoint(x: rect.minX + x * scaleX, y: rect.minY + y * scaleY)
-        }
-        var path = Path()
-        path.addEllipse(in: CGRect(
-            x: rect.minX + 30 * scaleX,
-            y: rect.minY + 18 * scaleY,
-            width: 40 * scaleX,
-            height: 40 * scaleY
-        ))
-        path.move(to: point(14, 100))
-        path.addQuadCurve(to: point(50, 72), control: point(16, 74))
-        path.addQuadCurve(to: point(86, 100), control: point(84, 74))
-        path.closeSubpath()
-        return path
     }
 }
 

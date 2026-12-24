@@ -15,8 +15,12 @@ private let launchLog = Logger(subsystem: "com.mememe.app", category: "app")
     private var hotKeyActions: [HotKeyRole: @MainActor () -> Void] = [:]
     private var screenCut: ScreenCutController?
 
-    /// Set once the first-run panel has opened by itself, so later launches (login) stay quiet until ⌥M.
-    /// AppModel.syncLoginItem reads it too: only that first launch registers Open at Login by itself.
+    private var welcome: WelcomeWindowController?
+
+    /// Set once the welcome window, which opens by itself on the first launch, was gone through, skipped or closed (or
+    /// a version before it opened the panel instead), so later launches (login) stay quiet until ⌥M. Quitting midway
+    /// (macOS may, to give the camera) shows it again.
+    /// AppModel.syncLoginItem reads it too: only until then is Open at Login registered by itself.
     static let firstRunPanelShownKey = "firstRunPanelShown"
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -30,8 +34,17 @@ private let launchLog = Logger(subsystem: "com.mememe.app", category: "app")
         let panel = PanelController(model: model)
         let popoverModel = StickerPopoverModel(friends: model.friends, indexer: model.indexer)
         popoverModel.store = store
-        let statusItem = StatusItemController(model: model, popoverModel: popoverModel, openPanel: { [weak panel] in
+        let welcome = WelcomeWindowController(app: model)
+        welcome.onEnd = { [weak panel] ending in
+            UserDefaults.standard.set(true, forKey: AppDelegate.firstRunPanelShownKey)
+            if ending != .closed { panel?.show() }
+        }
+        let statusItem = StatusItemController(model: model, popoverModel: popoverModel, openPanel: { [weak panel, weak welcome] in
+            welcome?.dismiss()
             panel?.show()
+        }, openWelcome: { [weak panel, weak welcome] in
+            panel?.hide()
+            welcome?.show()
         })
 
         let screenCut = ScreenCutController(model: model)
@@ -40,8 +53,12 @@ private let launchLog = Logger(subsystem: "com.mememe.app", category: "app")
             screenCut?.start()
         }
         model.onRequestScreenCut = startScreenCut
-        hotKeyActions[.panel] = { [weak panel] in
-            panel?.toggle()
+        hotKeyActions[.panel] = { [weak panel, weak welcome] in
+            if let welcome, welcome.isOpen {
+                welcome.pressShortcut()
+            } else {
+                panel?.toggle()
+            }
         }
         // ⌥S: Clip me while the panel's face search reads you (a still sticker of your reaction); else a cut from
         // the screen.
@@ -59,6 +76,7 @@ private let launchLog = Logger(subsystem: "com.mememe.app", category: "app")
         self.screenCut = screenCut
         self.popoverModel = popoverModel
         self.statusItem = statusItem
+        self.welcome = welcome
 
         for role in HotKeyRole.allCases {
             let shortcut = store.settings.shortcut(for: role)
@@ -78,13 +96,11 @@ private let launchLog = Logger(subsystem: "com.mememe.app", category: "app")
         }
         model.start()
 
-        // First run: the panel opens by itself, under the menu bar, once per install. Later launches (login item)
-        // stay quiet until ⌥M; the You're-set card still appears on the first pick (AppModel).
-        let defaults = UserDefaults.standard
+        // First run: the welcome window. Later launches (login item) stay quiet until ⌥M. Skipped, the You're-set card
+        // still appears on the first pick (AppModel).
         if !store.settings.hasCompletedFirstRun,
-           !defaults.bool(forKey: AppDelegate.firstRunPanelShownKey) {
-            defaults.set(true, forKey: AppDelegate.firstRunPanelShownKey)
-            panel.show()
+           !UserDefaults.standard.bool(forKey: AppDelegate.firstRunPanelShownKey) {
+            welcome.show()
         }
     }
 
@@ -95,8 +111,12 @@ private let launchLog = Logger(subsystem: "com.mememe.app", category: "app")
         model?.saveNow()
     }
 
-    /// Opening the app again (Finder, Spotlight) while it runs shows the panel.
+    /// Opening the app again (Finder, Spotlight) while it runs shows the panel, or the welcome window while it is open.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if let welcome, welcome.isOpen {
+            welcome.show()
+            return false
+        }
         panel?.show()
         return false
     }
