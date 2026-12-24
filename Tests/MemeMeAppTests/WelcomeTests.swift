@@ -150,6 +150,8 @@ final class UISnapshotTests: XCTestCase {
         for frame in 20...22 { live.take(ExpressionSample(face: shocked, timestamp: Double(frame) / 10)) }
         try await snap(WelcomeView(model: live), size: size, name: "2-warm-up-shocked")
 
+        for frame in 23...30 { live.take(ExpressionSample(face: shocked, timestamp: Double(frame) / 10)) }
+        try await snap(WelcomeView(model: live), size: size, name: "2-warm-up-your-pick")
         try await snap(WelcomeView(model: welcome(at: 2)), size: size, name: "3-memes")
         try await snap(WelcomeView(model: welcome(at: 3)), size: size, name: "4-shortcut")
         // The way there: the mascot moves into place on its key.

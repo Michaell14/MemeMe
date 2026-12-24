@@ -179,7 +179,7 @@ final class WelcomeModel: ObservableObject {
         guard step == .warmUp, !hasEnded else { return }
         if cameraState != .live { cameraState = .live }
         if let face = sample.face {
-            baseline.observe(face, shape: sample.shape)
+            if warmUp.isRest(sample, baseline: baseline) { baseline.observe(face, shape: sample.shape) }
             let target = MascotFace(copying: face, shape: sample.shape, baseline: baseline)
             copiedFace = copiedFace.blended(toward: target, amount: 0.6)
         }

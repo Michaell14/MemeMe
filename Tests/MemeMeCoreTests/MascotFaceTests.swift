@@ -106,4 +106,20 @@ final class FaceWarmUpTests: XCTestCase {
         XCTAssertFalse(hold(face { $0.mouthOpenness = 0.6 }, in: &warmUp, from: 0.5, for: 0.5))
         XCTAssertEqual(warmUp.progress, 0)
     }
+
+    /// A new user's slight smile is within what the baseline calls calm: it must be caught, not learned as their rest.
+    func testASlightSmileIsCaughtBeforeItIsLearnedAsTheRest() {
+        var learned = RestingBaseline()
+        var warmUp = FaceWarmUp()
+        let smile = face { $0.smile = 0.68 }
+        for frame in 0..<30 {
+            let sample = ExpressionSample(face: smile, timestamp: Double(frame) / 30)
+            if warmUp.isRest(sample, baseline: learned) { learned.observe(smile) }
+            warmUp.ingest(sample, baseline: learned)
+        }
+        XCTAssertEqual(warmUp.words, ["happy"])
+        XCTAssertEqual(learned.sampleCount, 0)
+        let resting = ExpressionSample(face: face(), timestamp: 3)
+        XCTAssertTrue(warmUp.isRest(resting, baseline: learned))
+    }
 }

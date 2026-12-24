@@ -16,7 +16,7 @@ The search-first redesign's canvas (opening on search, the source menu, the acti
 
 - A floating panel, 760 pt wide, radius 16, on `#161618` with a 1 px white 10 % edge, centered on the screen with its top a sixth of the way down (a non-activating panel over every app: the chat stays the active app and keeps its draft and caret). Alerts and folder pickers open in front of it: while one is up, the panel and the HUD drop under it. It grows downward only (a footer), so the search field never moves.
 - **One gutter:** every edge sits 16 pt in from the panel's: the magnifier, the source button, the grid's title and tiles, the islands.
-- **Search bar** (56 pt, no line under it: the grid's title sits right below): a magnifier, then (once the camera caught a face) its word as a token (28 pt capsule on Raised 2: a face, figure or sparkles symbol in the signal color, the word in 13 pt semibold, × for "Not this face"), then the field (17 pt): "Search GIFs, stickers and memes…"; "Make a face, or type to search…" while face search is on; back to "Search GIFs, stickers and memes…" once a face is caught. Typing is always a normal search: it turns face search off. At the right, the **source button** (32 pt, Raised, radius 8): the source's glyph, its name, a chevron; a click or **⌘P** opens the source menu.
+- **Search bar** (56 pt, no line under it: the grid's title sits right below): a magnifier, then (once the camera caught a face) its word as a token (28 pt capsule on Raised 2: a face, figure or sparkles symbol in the signal color, the word in 13 pt semibold, × for "Not this face"), then the field (17 pt): "Search GIFs, stickers and memes…"; "Make a face, or type to search…" while face search is on; back to "Search GIFs, stickers and memes…" once a face is caught. Typing is always a normal search: it turns face search off. Once there is text, a × at the end of the field clears it. At the right, the **source button** (32 pt, Raised, radius 8): the source's glyph, its name, a chevron; a click or **⌘P** opens the source menu.
 - **The grid** (392 pt tall; the scroll area reaches the panel's sides and the title and tiles sit the 16 pt gutter in from them, so the focus ring, its halo and the hover lift are never cut off): a title over it (24 pt row, 12 pt semibold, muted: "Recent in Messages", "Recent", "Favorites", "Reactions", "Popular", "Matching your face · shocked", "Results for “sad”", "Like your image", "More like “OMG”"), GIPHY's credit at its right while GIPHY's GIFs or stickers show ("Find my memes" or "Look in Documents…" there when they apply). Then the results, **5 to a row** (4 beside the camera's column), 12 pt apart, rows 16 pt apart, 8 pt under the title: square tiles (radius 10, a 1 px white 6 % edge) with the result's name 8 pt under them (12 pt medium, muted; Text when focused) beside a 9 pt glyph saying what it is, drawn in its color with no chip behind it: a yellow peeled corner for a sticker, a blue ▶ for a GIF, a purple captioned photo for a classic meme, a green photo for a still picture; where it is from is in its tooltip and VoiceOver. Two rows show with a peek at the third; it scrolls, and follows the focus. The focused tile has a white ring hugging it with a faint halo and plays when it is a GIF; pointing at one lifts it 2 pt. One of your favorites carries a star; pointing at one of yours shows ☆, which toggles it. While more is on its way, placeholder tiles finish the row and add one. With nothing to show it says why ("No memes match “sad”.", "No favorites yet. Select one of your memes and press ⌘S.", "Drop a photo of a friend on the MemeMe icon to make a sticker.", "GIPHY isn’t answering right now.", "Nothing on GIPHY for this one.", "Imgflip isn’t answering right now.", "Turn on Web Discover in the menu for GIPHY and the classic memes.").
 - **The camera's column** (196 pt, left of the grid) while face search is on, or an image is searched with: the mirror in a 168 pt circle (the hold ring, the pose flash, the Clip me button), the search's word (15 pt semibold) and what it was read from. Before a face is caught, the hint ("Make a face or a pose." / "Hold it and results follow. Small changes count.", "Starting camera…", "No camera", "Your camera is in use"…).
 - **Islands along the bottom** (no bar: they float over the results, 16 pt from its sides and bottom, 36 pt tall; glass, radius 12, 3 pt in, buttons 30 pt with radius 9). On the left, one island of MemeMe's own: **Search with your face ⌘F** (the camera fills in the signal color and the island takes its tint while it is on; the words stay) and, after a hairline, ✂. On the right, while a result is selected: **Copy ↩** (the ↩ key filled in the signal color: what Return does) · **Actions ⌘K**, each as wide as its words. Their labels never change, so nothing moves as the pointer passes over the tiles; what will be copied shows on the tile (its badge), and VoiceOver reads "Copy GIF" or "Copy Sticker". There is no strip behind them: the grid runs on under them to the panel's bottom edge (their glass blurs the results passing beneath), and the last row and the focused one scroll clear of them.
@@ -45,8 +45,8 @@ The panel opens on All Sources, on search, each time. Your things are ranked for
 
 | State | Mirror | Hint title | Hint subtitle | Action |
 |---|---|---|---|---|
-| prompt (first run, camera not decided) | silhouette | Make a face. | That’s the search. There’s no button to press. | — |
-| warming (camera starting) | silhouette | Starting camera… | Your recent picks are ready below. | — |
+| prompt (first run, camera not decided) | the mascot | Make a face. | That’s the search. There’s no button to press. | — |
+| warming (camera starting) | the mascot | Starting camera… | Your recent picks are ready below. | — |
 | live, nothing read yet | live camera, 216 pt | Make a face or a pose. Results follow it. | — | — |
 | live, the first face being held (216 pt mirror) | live + the ring filling | Hold it… | Then it searches. | — |
 | live, a face or pose read | live camera | the readout instead of the hint: the word ("angry", "t-pose", "flexing"), then "your face", "your pose" or "your face and pose" | — | — |
@@ -55,11 +55,11 @@ The panel opens on All Sources, on search, each time. Your things are ranked for
 | live, standing back (body narrower than 0.2 of the frame for 1.5 s; clears after 1 s at 0.25 or more, or 1.5 s with no body) and no face for 1.5 s | live camera | Reading your pose | Hold each pose for a second. Come closer for faces. | — |
 | live, no face for 1.5 s (clears once the face is back for 1 s) | live camera | Can’t see your face | Try more light, or just type. | — |
 | live, a face caught | live camera | the readout | — | — |
-| text | silhouette (camera stopped) | Searching by words | The camera is off while you type. | — |
+| text | the mascot (camera stopped) | Searching by words | The camera is off while you type. | — |
 | image (dropped / ⌘V) | the image | Searching with your image | It isn’t saved unless you keep it. | Keep it / Kept · Undo |
 | moreLike | the chosen result | More like “OMG” | — | Back to your face |
 | cameraOff (denied, or no usable camera — then no action button) | dashed drop well | No camera | Drop, paste or type instead. | Turn on camera |
-| cameraBusy (camera in use by a call) | silhouette | Your camera is in use | Type or drop instead, or use it anyway. | Use camera |
+| cameraBusy (camera in use by a call) | the mascot | Your camera is in use | Type or drop instead, or use it anyway. | Use camera |
 
 The readout's word shows beside the notch (in the query field); under the mirror, what it was read from, else the hint. A readout from the face (alone or with a pose) gives way to "Can’t see your face" (or "Reading your pose"); one from the pose alone doesn't.
 
@@ -80,6 +80,8 @@ The search panel is frosted glass; the notices that hang from the notch stay Not
 - **Color (notices):** Ground `#000000`; Raised `#1C1C1E` (fields, empty tiles); Raised 2 `#2C2C2E` (tokens, the tab showing, hairlines); Line `#3A3A3C` (keycaps, outlines, dashed wells); Text `#F5F5F7`; Text 2 `#8E8E93` (everything else, 6.4:1 on black); Signal `#FF9A5C`, the app icon's orange, for "this one" or "done" only: the ↩ key beside Copy (the selection itself is a white ring), the ↩ chip, the Copied check, the pose-caught flash, filled buttons.
 - **Type:** 13 semibold (the query's word, titles, "Copied"), 13 regular (typed words, field text), 12 medium (tabs), 11 medium (keycaps, tags, captions, the GIPHY credit).
 - **Shape and space:** radii 5 (keys, tags, the tab pill), 10 (tiles, fields), 24 (the drawer's bottom corners), round (tokens, the mirror), 12 inverted (the shoulders where the drawer meets the top of the screen); spacing on a 4-point grid, tiles 8 apart.
+- **The mascot** (`MascotFace`, `UI/MascotView.swift`): the app icon's M, drawn from its own outline with a face that can move: eyes, brows, mouth, tongue and where it looks. It blinks and floats a little (not with Reduce Motion). It fills the round well while the camera is off, and an empty grid: puzzled when words match nothing (with **Search all sources** when one source was searched), sad when a service doesn't answer, else smiling. Loading tiles breathe instead of standing still.
+- **The welcome window is the one exception** to "orange means this one": its stage is the icon's own gradient (`#FFAE72` to `#EC6431`) with the icon's ink (`#171B2E`).
 - **Rules:** orange means "this one" or "done", nothing else; the search panel floats like Spotlight, notices hang from the notch; a type mark shows only where kinds mix; one key takes any pick (↩ the focused one, ⌘1–⌘9 any tile); settings stay in the menu-bar menu, never in the panel.
 
 ## Capturing the face (no shutter for the search)
@@ -118,7 +120,7 @@ The search panel is frosted glass; the notices that hang from the notch stay Not
 
 ## Typing, dropping, pasting
 
-- Anything types into the search field (it has focus when the panel opens), digits too; ⌘1–⌘9 pick the tiles in order, row by row. Space types only once there is text (with face search on and nothing typed, Space searches the face showing).
+- Anything types into the search field (it has focus when the panel opens), digits too; ⌘1–⌘9 pick the tiles in order, row by row; hold ⌘ for 0.25 s and the first nine tiles show their number until it is let go or another key is pressed. Space types only once there is text (with face search on and nothing typed, Space searches the face showing).
 - Typing stops the camera if it starts within 1 s of opening; otherwise the held face stays as a removable token "+ your face ×" that orders the text results ("+ your pose ×" when a clear gesture hid the face).
 - Text search covers OCR text, Vision labels, file names, sources and friend names. Filters by word: "mine", "gif", "sticker", a friend's name. Own items, grouped by month (newest first). The GIPHY row follows the words once typing pauses for 0.6 s (at once when GIPHY answered them in the last 10 minutes; at least 3 letters or digits; while the panel asks “Is one of these Sam?”, nothing for a word that isn't ordinary meme vocabulary: a mood word, a mood's name or a classic meme's search word still goes): GIPHY's results for the typed words without filter words or your people's names (possessives too: "sam's"), in GIPHY's order and unfiltered. The classic memes row follows them at once (matched on the Mac). Clearing the words brings back the face's results (or the popular classic memes). If nothing matches and the word looks like a name, the panel asks **“Is one of these Sam?”** with up to 3 unnamed faces; clicking one names that person.
 - If too few results, the last tile is "Not here? Look in Documents…" which adds a watched folder (one macOS prompt).
@@ -205,10 +207,19 @@ GIPHY's results are shown the way GIPHY's rules ask: together, in GIPHY's order,
 
 ## First run
 
-1. App launches (LSUIElement, no Dock icon). On the first launch per install only, the panel opens by itself (later login launches stay quiet until ⌥M), in its usual place under the menu bar, in the prompt state, with [Find my memes] under the mirror, the most popular classic memes and GIPHY's "reaction" results (no GIFs when offline or without a key).
-2. 0.6 s later the camera permission request (the app is activated for this one prompt so the system alert is in front).
-3. Make any face → results. Pick → the You're set card. ⌥M is registered without any permission (Carbon hot key). If the shortcut can't be registered, the card says "⌥M is taken by another app." with **Change…** (Change Shortcut, below).
-4. Open at login is registered via `SMAppService.mainApp` (checked by default, toggle in card and menu).
+App launches (LSUIElement, no Dock icon). On the first launch per install the **welcome window** opens (`Welcome/`; 760 × 556 pt); later launches stay quiet until ⌥M. Quit halfway, it comes back at the next launch; finished, skipped or closed, it doesn't. Menu-bar icon → **Welcome Tour…** opens it again.
+
+The top is the orange stage; one mascot goes through every step and moves into its next place. The words and buttons sit under it on Ground. ↩ is always the filled button.
+
+1. **Say it with your face.** The mascot acts out one mood after another, each with its word in a token, and looks at the pointer. [Skip] [Get started ↩]
+2. **Let's warm up.** Your mirror beside the mascot, which copies your face. The camera is only asked for on [Turn on camera]; allowed already, it starts by itself. Three faces to hold for 0.4 s each: happy, shocked, your pick (`FaceWarmUp`, more forgiving than the search). The ring fills, the mascot hops and the word is ticked. Nothing has to be caught: Continue is always there. No camera, or not allowed: it says so, and typing finds everything too. The camera stops on leaving the step and while the window is hidden. A face being asked for is never learned as the resting face.
+3. **Bring your own memes.** Downloads, Desktop and Screenshots as cards; [Find my memes] watches them and shows the count as it grows. "Open MemeMe at login" is a checkbox here.
+4. **Now press ⌥M.** Two big keys, the mascot sitting on the M. Pressing the real shortcut (or the button) pushes them down, then the window closes and the panel opens in its place. "Change shortcut…" opens the alert below; when another app holds the keys the step says so and asks for others.
+
+- ⌥M before the last step, or [Skip], closes the window and opens the panel. Then the You're set card still shows after the first pick; it doesn't once the last step was finished.
+- ⌥M is registered without any permission (Carbon hot key). If it can't be registered, the card says "⌥M is taken by another app." with **Change…**.
+- Open at login is registered via `SMAppService.mainApp` (toggle in the window, the card and the menu).
+- `.github/workflows/ui-snapshots.yml` renders the steps and the panel to pictures: run it by hand, or put `[ui-snapshots]` in a commit message.
 
 ## Change Shortcut
 

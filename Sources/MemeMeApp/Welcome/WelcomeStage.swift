@@ -30,7 +30,7 @@ struct WelcomeStage: View {
             LinearGradient(colors: [Theme.stageTop, Theme.stageBottom], startPoint: .top, endPoint: .bottom)
             if model.step == .hello {
                 saidWord
-                    .position(x: Self.width / 2 + 168, y: 78)
+                    .position(x: Self.width / 2 + 182, y: 62)
                     .transition(pop)
             }
             if model.step == .warmUp {
@@ -266,6 +266,7 @@ private struct BigKey: View {
         ZStack {
             // The key's side, which its top sinks into.
             shape.fill(Color.black)
+                .shadow(color: Color.black.opacity(0.22), radius: 16, x: 0, y: 14)
                 .offset(y: 9)
             shape.fill(Theme.mascotInk)
                 .overlay(shape.strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
@@ -279,7 +280,6 @@ private struct BigKey: View {
                 .offset(y: isDown ? 7 : 0)
         }
         .frame(width: size, height: size)
-        .shadow(color: Color.black.opacity(0.22), radius: 16, x: 0, y: 14)
         .animation(.spring(response: 0.16, dampingFraction: 0.7), value: isDown)
     }
 }
@@ -326,8 +326,10 @@ private struct FolderCards: View {
                 .foregroundColor(Theme.mascotInk)
         }
         .frame(width: 136, height: 98)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.white))
-        .shadow(color: Color.black.opacity(0.18), radius: 12, x: 0, y: 8)
+        .background {
+            RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.white)
+                .shadow(color: Color.black.opacity(0.18), radius: 12, x: 0, y: 8)
+        }
     }
 }
 

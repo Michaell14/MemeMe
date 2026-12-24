@@ -80,7 +80,7 @@ private enum MascotArt {
         var context = context
         // Looking somewhere moves the whole face a little, the eyes the most.
         context.translateBy(x: face.gazeX * 12, y: face.gazeY * 9)
-        let lookX = face.gazeX * 14, lookY = face.gazeY * 13
+        let lookX = face.gazeX * 26, lookY = face.gazeY * 24
         drawEye(at: CGPoint(x: leftEye.x + lookX, y: leftEye.y + lookY), open: face.leftEye, ink: ink, in: context)
         drawEye(at: CGPoint(x: rightEye.x + lookX, y: rightEye.y + lookY), open: face.rightEye, ink: ink, in: context)
         drawBrow(over: leftEye, raise: face.leftBrow, inward: 1, ink: ink, in: context)

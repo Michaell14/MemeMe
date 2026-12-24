@@ -49,6 +49,16 @@ public struct FaceWarmUp: Equatable, Sendable {
         return false
     }
 
+    /// Whether `sample` may teach the baseline the resting face. A slight smile is calm enough for `RestingBaseline` to
+    /// learn as the rest within half a second, before its hold is over: so not a face that's being asked for, nor the
+    /// one just caught while it lingers.
+    public func isRest(_ sample: ExpressionSample, baseline: RestingBaseline) -> Bool {
+        guard let challenge, sample.timestamp >= pausedUntil else { return false }
+        return Set([.smile, .shocked, challenge]).allSatisfy {
+            FaceWarmUp.word(for: $0, in: sample, baseline: baseline) == nil
+        }
+    }
+
     private mutating func drop() {
         holdStart = nil
         lastMatch = nil
