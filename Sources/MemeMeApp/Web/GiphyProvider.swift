@@ -8,7 +8,7 @@ struct GiphyProvider: GIFProvider {
     typealias Kind = WebKind
 
     private let apiKey: String
-    private let kind: Kind
+    let kind: Kind
     private let rating: String
     private let session: URLSession
 
