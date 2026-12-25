@@ -122,4 +122,15 @@ final class FaceWarmUpTests: XCTestCase {
         let resting = ExpressionSample(face: face(), timestamp: 3)
         XCTAssertTrue(warmUp.isRest(resting, baseline: learned))
     }
+
+    /// Leaving the step mid-smile and coming back must not count the time away as held.
+    func testAHoldDoesNotSpanAGapWithoutFrames() {
+        var warmUp = FaceWarmUp()
+        let smile = face { $0.smile = 0.75 }
+        for time in [0, 0.1, 5] {
+            XCTAssertFalse(warmUp.ingest(ExpressionSample(face: smile, timestamp: time), baseline: baseline))
+        }
+        XCTAssertEqual(warmUp.progress, 0)
+        XCTAssertEqual(warmUp.words, [])
+    }
 }
