@@ -147,45 +147,57 @@ private func makeDragCopy(of url: URL, named fileName: String) -> URL? {
 
 // MARK: - AppModel
 
-/// A web source that shows by itself, for the words GIPHY's GIFs go by (its trending before a face or words): GIPHY's
-/// stickers, or KLIPY's GIFs or stickers.
+/// One kind of thing from one web service, searched by itself for the panel's web words (`webQuery`: the face's mood,
+/// the pose's words, typed words; what's trending before any): what a source of the web's shows, or part of it.
 enum WebFeed: Hashable {
-    case giphyStickers, klipyGIFs, klipyStickers
+    case giphyGIFs, giphyStickers, klipyGIFs, klipyStickers, klipyMemes
 
-    /// The feed a source shows; nil for the others.
+    /// The feed a source is; nil for those that show your things or several feeds.
     init?(_ source: PickerSource) {
         switch source {
+        case .giphyGIFs: self = .giphyGIFs
         case .giphyStickers: self = .giphyStickers
         case .klipyGIFs: self = .klipyGIFs
         case .klipyStickers: self = .klipyStickers
-        case .all, .favorites, .onMyMac, .myStickers, .emoji, .giphyGIFs, .classicMemes: return nil
+        case .all, .favorites, .onMyMac, .myStickers, .emoji, .classicMemes: return nil
         }
     }
 
     var service: WebService {
         switch self {
-        case .giphyStickers: return .giphy
-        case .klipyGIFs, .klipyStickers: return .klipy
+        case .giphyGIFs, .giphyStickers: return .giphy
+        case .klipyGIFs, .klipyStickers, .klipyMemes: return .klipy
         }
     }
 
-    /// Stickers (animated, on transparent) rather than GIFs.
-    var isSticker: Bool { self != .klipyGIFs }
+    var kind: WebKind {
+        switch self {
+        case .giphyGIFs, .klipyGIFs: return .gifs
+        case .giphyStickers, .klipyStickers: return .stickers
+        case .klipyMemes: return .memes
+        }
+    }
 }
 
-/// What a tile holds: one of your memes, a GIF in the GIPHY row, a GIF or sticker of a web feed, or a classic meme
-/// template.
+/// What a feed found for one query, in the service's order.
+struct FeedState: Equatable {
+    let query: WebQuery
+    var results: [WebGIF] = []
+    var isLoading = false
+    /// The search failed, or the service refused it.
+    var isUnavailable = false
+}
+
+/// What a tile holds: one of your memes, a web feed's GIF, sticker or meme, or a classic meme template.
 enum Pick: Equatable {
     case meme(LibraryItem)
-    case gif(WebGIF)
-    /// One of a feed's results (GIPHY Stickers, KLIPY GIFs, KLIPY Stickers).
     case feed(WebGIF, WebFeed)
     case template(MemeTemplate)
 
     var title: String {
         switch self {
         case let .meme(item): return item.displayName
-        case let .gif(gif), let .feed(gif, _): return gif.title
+        case let .feed(gif, _): return gif.title
         case let .template(template): return template.name
         }
     }
@@ -196,19 +208,20 @@ enum Pick: Equatable {
         case let .meme(item):
             if item.isSticker { return "Sticker" }
             return item.isAnimated ? "GIF" : "Image"
-        case .gif: return "GIF"
-        case let .feed(_, feed): return feed.isSticker ? "Sticker" : "GIF"
+        case let .feed(_, feed):
+            switch feed.kind {
+            case .gifs: return "GIF"
+            case .stickers: return "Sticker"
+            case .memes: return "Image"
+            }
         case .template: return "Image"
         }
     }
 
     /// The web service it is from (GIPHY or KLIPY); nil for yours and the classic memes.
     var webService: WebService? {
-        switch self {
-        case .gif: return .giphy
-        case let .feed(_, feed): return feed.service
-        case .meme, .template: return nil
-        }
+        guard case let .feed(_, feed) = self else { return nil }
+        return feed.service
     }
 
     /// Where it is from, for its tile's small badge: GIPHY, KLIPY, the classic memes, or yours.
@@ -216,18 +229,32 @@ enum Pick: Equatable {
     var isFromKlipy: Bool { webService == .klipy }
 }
 
-/// A titled run of the grid's picks that starts on its own row: My Stickers shows a row per group, then Ungrouped.
+/// A run of the grid's picks that starts on its own row: My Stickers shows a row per group, then Ungrouped; All and
+/// Memes show KLIPY's results apart from yours and the classic memes.
 struct PickerSection: Equatable {
-    /// Over its first row: the group's name, or "Ungrouped".
+    /// Over its first row: the group's name, "Ungrouped", "From KLIPY"; empty for a run under the grid's own title.
     let title: String
     /// How many stickers it has in all (the row shows at most a row of them).
-    let total: Int
-    /// What See all › opens.
-    let filter: StickerGroupFilter
-    /// Its picks: `picks[range]` of the layout.
+    var total = 0
+    /// What See all › opens; nil for no See all.
+    var filter: StickerGroupFilter?
+    /// The service its results are from: its credit shows beside the title.
+    var service: WebService?
+    /// Its picks: `picks[range]` of the layout. Empty while they load.
     let range: Range<Int>
     /// The row it starts on.
     let firstRow: Int
+}
+
+/// A section before it is laid out.
+struct SectionPicks {
+    var title = ""
+    var total = 0
+    var filter: StickerGroupFilter?
+    var service: WebService?
+    var picks: [Pick]
+    /// Kept while empty: its picks are on their way.
+    var isLoading = false
 }
 
 /// What the grid shows for the source and search: every pick in order, `columns` to a row, under one title; or in
@@ -256,9 +283,9 @@ struct PickerLayout: Equatable {
         self.init(picks: picks, columns: columns, isLoading: isLoading, message: message, title: title, sections: [])
     }
 
-    /// `sections`: (title, total, filter, picks) in order; their picks follow one another in `picks`.
-    init(sectioned: [(title: String, total: Int, filter: StickerGroupFilter, picks: [Pick])], columns: Int,
-         message: String?, title: String) {
+    /// `sectioned`: the sections in order; their picks follow one another in `picks`. Only the last may be loading: the
+    /// placeholders come after every pick.
+    init(sectioned: [SectionPicks], columns: Int, message: String?, title: String) {
         let columns = max(1, columns)
         let slots = SectionedSlots(columns: columns, counts: sectioned.map { $0.picks.count })
         var sections: [PickerSection] = []
@@ -266,12 +293,12 @@ struct PickerLayout: Equatable {
         for (index, section) in sectioned.enumerated() {
             let range = start..<(start + section.picks.count)
             start = range.upperBound
-            guard !range.isEmpty else { continue }
+            guard !range.isEmpty || section.isLoading else { continue }
             sections.append(PickerSection(title: section.title, total: section.total, filter: section.filter,
-                                          range: range, firstRow: slots.firstRows[index]))
+                                          service: section.service, range: range, firstRow: slots.firstRows[index]))
         }
-        self.init(picks: sectioned.flatMap { $0.picks }, columns: columns, isLoading: false, message: message,
-                  title: title, sections: sections, slots: slots)
+        self.init(picks: sectioned.flatMap { $0.picks }, columns: columns, isLoading: sectioned.contains { $0.isLoading },
+                  message: message, title: title, sections: sections, slots: slots)
     }
 
     private init(picks: [Pick], columns: Int, isLoading: Bool, message: String?, title: String,
@@ -300,9 +327,9 @@ struct PickerLayout: Equatable {
         slots.slot(ofPick: index)
     }
 
-    /// The section that starts on `row`, for its title over the row.
+    /// The section that starts on `row`, for its title over the row; nil for one without a title of its own.
     func section(startingAt row: Int) -> PickerSection? {
-        sections.first { $0.firstRow == row }
+        sections.first { $0.firstRow == row && !$0.title.isEmpty }
     }
 }
 
@@ -362,7 +389,7 @@ private struct DescribedPhrase {
     let named: Bool
 }
 
-/// Orchestrates the panel: camera → peak-hold → mood → your memes ranked and the GIPHY row, typed and image queries,
+/// Orchestrates the panel: camera → peak-hold → mood → your memes ranked and the web's results, typed and image queries,
 /// committing to the clipboard, the self-filling library and menu-bar drops.
 @MainActor final class AppModel: ObservableObject {
     @Published var queryText: String = "" {
@@ -390,31 +417,25 @@ private struct DescribedPhrase {
     }
     /// The highlighted row of the open menu (↑ ↓, ↵ runs it).
     @Published private(set) var menuSelection = 0
-    /// The feed's results (`feedShown`: GIPHY Stickers, KLIPY GIFs or KLIPY Stickers) for `giphyQuery`, in the
-    /// service's order.
-    @Published private(set) var feedResults: [WebGIF] = []
-    @Published private(set) var isFeedLoading = false
-    @Published private(set) var feedUnavailable = false
+    /// What each web feed found last; `feedState(_:)` is what the grid shows of it.
+    @Published private(set) var feeds: [WebFeed: FeedState] = [:]
     /// You have memes of your own (meme or maybe tier): until then the mirror's column offers "Find my memes".
     @Published private(set) var hasMemes: Bool = false
     @Published private(set) var newResultIDs: Set<UUID> = []          // just arrived, for 600 ms
     /// A slot of the grid (`layout`), row by row from 0; -1 for none.
     @Published var focusedIndex: Int = 0
-    /// GIPHY's results for `giphyQuery` (the face's mood, or typed words) in GIPHY's order, never ranked or mixed with
-    /// your memes: the page the grid shows (`giphySlots` of them).
-    @Published private(set) var giphyResults: [WebGIF] = []
-    @Published private(set) var giphyQuery: WebQuery? {
+    /// What the web feeds are searched for: the face's mood, a pose's words, typed words, or what's trending.
+    @Published private(set) var webQuery: WebQuery? {
         didSet {
-            if giphyQuery != oldValue { showFeed() }
+            if webQuery != oldValue { showFeeds() }
         }
     }
-    @Published private(set) var isGiphyLoading: Bool = false
-    /// The row's search failed or GIPHY refused it.
-    @Published private(set) var giphyUnavailable: Bool = false
-    /// Web Discover is on and has a key (checked each time the panel opens).
-    @Published private(set) var showsGiphyRow: Bool = false
+    /// The web feeds wait for the held pose's name (`awaitWebName`): they show they are loading, and search nothing.
+    @Published private(set) var webAwaitsName = false
+    /// Web Discover is on and has a GIPHY key (checked each time the panel opens).
+    @Published private(set) var hasGiphy: Bool = false
     /// Web Discover is on and has a KLIPY key (checked each time the panel opens).
-    @Published private(set) var showsKlipy: Bool = false
+    @Published private(set) var hasKlipy: Bool = false
     /// The classic memes: Imgflip templates picked on the Mac for `templateQuery` (popular ones before a face), up to
     /// `templatePickSize`.
     @Published private(set) var templateResults: [MemeTemplate] = []
@@ -474,11 +495,13 @@ private struct DescribedPhrase {
     let capture: CaptureModel
     let indexer: LibraryIndexer
     let web: WebDiscover
-    /// GIPHY's stickers, searched for the same words as its GIFs while the GIPHY Stickers source shows.
+    /// GIPHY's stickers, searched while the GIPHY Stickers source shows.
     let webStickers: WebDiscover
-    /// KLIPY's GIFs and stickers, searched for the same words as GIPHY's GIFs while their source shows.
+    /// KLIPY's GIFs and stickers, searched while a source shows them.
     let klipy: WebDiscover
     let klipyStickers: WebDiscover
+    /// KLIPY's memes: still pictures with their words on, in All and Memes.
+    let klipyMemes: WebDiscover
     let templates: MemeTemplates
     let friends: FriendService
     /// The emotion matcher's meme index, built on the Mac in the background.
@@ -512,8 +535,8 @@ private struct DescribedPhrase {
     /// ↵ is ignored this soon after the last edit of the search field.
     private static let enterGuard: TimeInterval = 0.3
     private static let textDebounceNanoseconds: UInt64 = 80_000_000
-    /// Typed words go to GIPHY once typing pauses this long (each search counts against GIPHY's hourly limit).
-    private static let giphyTypingPauseNanoseconds: UInt64 = 600_000_000
+    /// Typed words are searched on the web once typing pauses this long (each search counts against an hourly limit).
+    private static let webTypingPauseNanoseconds: UInt64 = 600_000_000
     private static let newRingNanoseconds: UInt64 = 600_000_000
     private static let saveDelayNanoseconds: UInt64 = 2_000_000_000
     private static let cameraPromptDelay: TimeInterval = 0.6
@@ -531,11 +554,7 @@ private struct DescribedPhrase {
     private var tracker: PeakHoldTracker
     private var previousBundleID: String?
     private var shownAt: TimeInterval = 0
-    private var feedQuery: WebQuery?
-    /// Which feed `feedResults` are from.
-    private var feedShown: WebFeed?
-    private var feedTask: Task<Void, Never>?
-    private var feedGeneration = 0
+    private var feedTasks: [WebFeed: Task<Void, Never>] = [:]
     private var liveSince: TimeInterval?
     private var faceMissing = false
     /// When the face came back while "Can't see your face" shows.
@@ -578,21 +597,11 @@ private struct DescribedPhrase {
     private var shownSummaryID: UUID?
 
     private var textDebounceTask: Task<Void, Never>?
-    private var giphyTask: Task<Void, Never>?
-    private var giphyGeneration = 0
-    private var giphyWordsTask: Task<Void, Never>?
-    /// Every GIF GIPHY gave for `giphyQuery`, in its order; the grid shows `giphyPage`'s `giphySlots` of them.
-    private var giphyFound: [WebGIF] = []
-    /// Which of `giphyFound` the row shows (`WebDiscover.page`): a new face caught with the same mood turns to the
-    /// next ones. 0 for each new query and each time the panel opens.
-    private var giphyPage = 0
-    /// The GIPHY row waits for the held pose's name (`awaitGiphyName`): it shows it is loading, and keeps what it found
-    /// for `giphyQuery` so a name that comes out the same words turns their page.
-    private var giphyAwaitsName = false
+    private var webWordsTask: Task<Void, Never>?
     private var templateTask: Task<Void, Never>?
     private var templateGeneration = 0
     /// Which of the mood's templates the classic memes row shows (`MemeTemplateCatalog.pick(for:from:limit:page:)`),
-    /// turned like `giphyPage`.
+    /// turned by a new face caught with the same mood. 0 for each new query and each time the panel opens.
     private var templatePage = 0
     /// The face's mood whose templates follow those a described pose's words name (`pickTemplates`).
     private var templateFallback: Mood = .reaction
@@ -631,8 +640,9 @@ private struct DescribedPhrase {
     /// and the classic memes keep theirs next to it ("Templates").
     /// `poseNamer`: names poses with no word of their own (nil = `PoseNamer`, the on-device model); tests pass a stand-in.
     /// `emojiMaker`: makes emoji from words (nil = `EmojiMaker`, Image Playground); tests pass a stand-in.
+    /// `webConfiguration`: the web's network sessions (nil = default); tests pass one that serves canned replies.
     init(store: LibraryStore, webCacheRoot: URL?, poseNamer: (any PoseNaming)? = nil,
-         emojiMaker: (any EmojiMaking)? = nil) {
+         emojiMaker: (any EmojiMaking)? = nil, webConfiguration: URLSessionConfiguration? = nil) {
         self.store = store
         self.emojiMaker = emojiMaker ?? EmojiMaker()
         if let poseNamer {
@@ -644,27 +654,18 @@ private struct DescribedPhrase {
         self.camera = camera
         self.capture = CaptureModel(camera: camera)
         self.indexer = LibraryIndexer(store: store)
-        self.web = WebDiscover(store: store, cacheRoot: webCacheRoot)
-        self.webStickers = WebDiscover(
-            store: store,
-            cacheRoot: webCacheRoot.map { $0.deletingLastPathComponent().appendingPathComponent("WebStickers", isDirectory: true) },
-            kind: .stickers
-        )
-        self.klipy = WebDiscover(
-            store: store,
-            cacheRoot: webCacheRoot.map { $0.deletingLastPathComponent().appendingPathComponent("Klipy", isDirectory: true) },
-            service: .klipy
-        )
-        self.klipyStickers = WebDiscover(
-            store: store,
-            cacheRoot: webCacheRoot.map { $0.deletingLastPathComponent().appendingPathComponent("KlipyStickers", isDirectory: true) },
-            kind: .stickers,
-            service: .klipy
-        )
-        self.templates = MemeTemplates(
-            store: store,
-            cacheRoot: webCacheRoot.map { $0.deletingLastPathComponent().appendingPathComponent("Templates", isDirectory: true) }
-        )
+        func folder(_ name: String) -> URL? {
+            webCacheRoot.map { $0.deletingLastPathComponent().appendingPathComponent(name, isDirectory: true) }
+        }
+        self.web = WebDiscover(store: store, cacheRoot: webCacheRoot, configuration: webConfiguration)
+        self.webStickers = WebDiscover(store: store, cacheRoot: folder("WebStickers"), configuration: webConfiguration,
+                                       kind: .stickers)
+        self.klipy = WebDiscover(store: store, cacheRoot: folder("Klipy"), configuration: webConfiguration, service: .klipy)
+        self.klipyStickers = WebDiscover(store: store, cacheRoot: folder("KlipyStickers"), configuration: webConfiguration,
+                                         kind: .stickers, service: .klipy)
+        self.klipyMemes = WebDiscover(store: store, cacheRoot: folder("KlipyMemes"), configuration: webConfiguration,
+                                      kind: .memes, service: .klipy)
+        self.templates = MemeTemplates(store: store, cacheRoot: folder("Templates"), configuration: webConfiguration)
         self.friends = FriendService(store: store)
         self.emotionIndexer = EmotionIndexer(rootURL: store.rootURL)
         self.updates = UpdateChecker(bundle: .main)
@@ -795,6 +796,7 @@ private struct DescribedPhrase {
                 self.webStickers.pruneCache()
                 self.klipy.pruneCache()
                 self.klipyStickers.pruneCache()
+                self.klipyMemes.pruneCache()
                 self.templates.pruneCache()
                 let onPasteboard = Clipboard.directoryOnPasteboard
                 Task.detached(priority: .utility) {
@@ -956,10 +958,10 @@ private struct DescribedPhrase {
         if groupFilter != .all { groupFilter = .all }
         userInteracted = false
         refreshCurrentResults()
-        if newSource.showsGiphyGIFs, giphyQuery == nil {
-            showGiphy(for: .trending)
+        if webQuery == nil, resultSource == .recent {
+            showWeb(for: .trending)
         }
-        showFeed()
+        showFeeds()
         normalizeFocus()
     }
 
@@ -969,7 +971,7 @@ private struct DescribedPhrase {
     }
 
     /// Where the GIFs and Stickers sources come from: the service picked in the menu-bar menu while it has a key,
-    /// else whichever has one (GIPHY first).
+    /// else whichever has one (KLIPY first).
     var gifService: GIFService {
         GIFService.resolved(preferred: store.settings.gifService, giphyHasKey: web.hasAPIKey,
                             klipyHasKey: klipy.hasAPIKey)
@@ -982,6 +984,7 @@ private struct DescribedPhrase {
         store.settings = settings
         saveSoon()
         selectSource(source.from(gifService))
+        showFeeds()
     }
 
     /// The sources the menu lists (and Tab goes through): by kind, the GIF service a setting; My Emoji while this
@@ -1035,8 +1038,8 @@ private struct DescribedPhrase {
                 runTextSearch()
             } else {
                 enterCameraMode()
-                // GIPHY and the classic memes go back to what the panel opened with.
-                showGiphy(for: .trending)
+                // The web's results and the classic memes go back to what the panel opened with.
+                showWeb(for: .trending)
                 showTemplates(for: .trending)
                 showRecentResults()
             }
@@ -1159,7 +1162,7 @@ private struct DescribedPhrase {
             var groups: [[PickAction]] = [[.copy], keep, [.showInFinder]]
             if canDelete(pick) { groups.append([.delete]) }
             return groups
-        case .gif, .feed, .template:
+        case .feed, .template:
             return [[.copy, .copyLink, .copyMarkdown], [.openInBrowser]]
         }
     }
@@ -1272,7 +1275,7 @@ private struct DescribedPhrase {
     /// The page a web result lives on (GIPHY's page, else the file), for Copy Link and Open in Browser.
     static func link(for pick: Pick) -> URL? {
         switch pick {
-        case let .gif(gif), let .feed(gif, _): return gif.pageURL ?? gif.fullURL
+        case let .feed(gif, _): return gif.pageURL ?? gif.fullURL
         case let .template(template): return template.url
         case .meme: return nil
         }
@@ -1282,7 +1285,7 @@ private struct DescribedPhrase {
     static func markdown(for pick: Pick) -> String? {
         let media: URL
         switch pick {
-        case let .gif(gif), let .feed(gif, _): media = gif.fullURL
+        case let .feed(gif, _): media = gif.fullURL
         case let .template(template): media = template.url
         case .meme: return nil
         }
@@ -1422,15 +1425,21 @@ private struct DescribedPhrase {
 
     /// What the search field says while empty: it always invites typing.
     var searchPlaceholder: String {
-        if readout != nil { return "Search GIFs, stickers and memes…" }
+        if readout != nil { return wordsPlaceholder }
         switch mode {
         case .live, .warming: return "Make a face, or type to search…"
         default:
             if source == .emoji {
                 return emojiMaker.mayBeAvailable ? "Search your emoji, or describe a new one…" : "Search your emoji…"
             }
-            return "Search GIFs, stickers and memes…"
+            return wordsPlaceholder
         }
+    }
+
+    /// KLIPY asks for "Search KLIPY" in the field that searches it. All searches your own things too, so it says both.
+    private var wordsPlaceholder: String {
+        guard shownFeeds.contains(where: { $0.service == .klipy }) else { return "Search GIFs, stickers and memes…" }
+        return source == .all ? "Search KLIPY and your memes…" : "Search KLIPY"
     }
 
     /// The × on the word in the search field: the camera caught a face, and nothing else covers it.
@@ -1446,7 +1455,7 @@ private struct DescribedPhrase {
         earlyMood.reset()
         cancelDescribing()
         if holdProgress != 0 { holdProgress = 0 }
-        clearGiphyRow()
+        clearWebQuery()
         showTemplates(for: .trending)
         showRecentResults()
         refreshHint()
@@ -1572,14 +1581,14 @@ private struct DescribedPhrase {
         }
         let stickers = stickersByID
         let membersByGroup = groupMembers()
-        var sections: [(title: String, total: Int, filter: StickerGroupFilter, picks: [Pick])] = []
+        var sections: [SectionPicks] = []
         var grouped = Set<UUID>()
         for group in stickerGroups {
             let members = (membersByGroup[group.id] ?? []).compactMap { stickers[$0] }
             grouped.formUnion(members.map(\.id))
             guard !members.isEmpty else { continue }
-            sections.append((title: group.name, total: members.count, filter: StickerGroupFilter.group(group.id),
-                             picks: members.prefix(columns).map { Pick.meme($0) }))
+            sections.append(SectionPicks(title: group.name, total: members.count, filter: .group(group.id),
+                                         picks: members.prefix(columns).map { Pick.meme($0) }))
         }
         let ungrouped = stickers.values.filter { !grouped.contains($0.id) }
             .sorted { lhs, rhs in
@@ -1587,8 +1596,8 @@ private struct DescribedPhrase {
                 return lhs.displayName < rhs.displayName
             }
         if !ungrouped.isEmpty {
-            sections.append((title: "Ungrouped", total: ungrouped.count, filter: StickerGroupFilter.ungrouped,
-                             picks: ungrouped.prefix(columns).map { Pick.meme($0) }))
+            sections.append(SectionPicks(title: "Ungrouped", total: ungrouped.count, filter: .ungrouped,
+                                         picks: ungrouped.prefix(columns).map { Pick.meme($0) }))
         }
         return PickerLayout(sectioned: sections, columns: columns, message: stickersEmptyMessage, title: "")
     }
@@ -1951,10 +1960,8 @@ private struct DescribedPhrase {
         switch pick(atSlot: index) {
         case let .meme(item)?:
             return Clipboard.dragItemProvider(for: item, fileURL: item.fileURL)
-        case let .gif(gif)?:
-            return giphyDragProvider(for: gif, from: web)
         case let .feed(gif, feed)?:
-            return giphyDragProvider(for: gif, from: discover(for: feed))
+            return webDragProvider(for: gif, from: discover(for: feed))
         case let .template(template)?:
             return templateDragProvider(for: template)
         case nil:
@@ -2584,13 +2591,13 @@ private struct DescribedPhrase {
         }
         // Search the web for the expression being held, so its results are in by the time the hold completes. Not for
         // a clear gesture with no word of its own: it is searched by the words describing it, known once it is held,
-        // and its face's mood would spend one of GIPHY's searches on GIFs never shown.
+        // and its face's mood would spend a search on GIFs never shown.
         let candidateMood = tracker.candidate.flatMap { candidate -> Mood? in
             if case .pose? = PoseBadge.of(candidate, baseline: tracker.baseline) { return nil }
             return EmotionRouting.mood(for: candidate, baseline: tracker.baseline, emotion: usesEmotionMatcher)
         }
         if let mood = earlyMood.observe(candidateMood, at: sample.timestamp) {
-            web.warm(mood)
+            for feed in shownFeeds { discover(for: feed).warm(mood) }
         }
         let progress = queryChanged ? 0 : tracker.holdProgress
         if holdProgress != progress { holdProgress = progress }
@@ -2726,8 +2733,8 @@ private struct DescribedPhrase {
 
     // MARK: - Searches
 
-    /// The home page: recent in this app (else the newest own memes), mixed in All Sources with GIPHY's trending GIFs
-    /// and Imgflip's most popular templates (`HomeMix`) until a face or words pick others. Library changes refresh it
+    /// The home page: recent in this app (else the newest own memes), with Imgflip's most popular
+    /// templates and KLIPY's trending in All until a face or words pick others. Library changes refresh it
     /// with `animateNew` (amber ring on arrivals) and without moving the focus.
     private func showRecentResults(animateNew: Bool = false, resetFocus: Bool = true) {
         resultSource = .recent
@@ -2753,25 +2760,25 @@ private struct DescribedPhrase {
             limit: limit
         )
         setResults(ranked, animateNew: animateNew, resetFocus: resetFocus)
-        // What's trending on GIPHY and the popular classic memes beside your recent picks, until a face or words pick
+        // What's trending on the web and the popular classic memes beside your recent picks, until a face or words pick
         // others.
-        if giphyQuery == nil {
-            showGiphy(for: .trending)
+        if webQuery == nil {
+            showWeb(for: .trending)
         }
         if templateQuery == nil {
             showTemplates(for: .trending)
         }
     }
 
-    /// Face query: mood → weights → your memes ranked at once; the GIPHY row shows GIPHY's results for the mood
+    /// Face query: mood → weights → your memes ranked at once; the web feeds show their results for the mood
     /// (often already searched while the face was being held), the classic memes row the templates for it.
-    /// `newQuery`: the tracker just caught a new face (or Space snapped one), so web rows already showing its mood turn
-    /// to their next GIFs and templates; re-showing the same face (Esc, library changes) leaves them as they are.
+    /// `newQuery`: the tracker just caught a new face (or Space snapped one), so the classic memes already showing its
+    /// mood turn to their next ones; re-showing the same face (Esc, library changes) leaves them as they are.
     ///
     /// A clear gesture with no word of its own (`PoseDescription.of`) is searched by the words describing it instead of
     /// the face's mood: the on-device model's name for it, else the rule's phrase ("flexing", "rock on"). Your memes are
     /// ranked at once with the words known now (`heldPoseWords`). When the model can name the pose and was never asked
-    /// about it, the web rows wait for its answer (`describe`, at most `PoseNamer.timeout`): the GIPHY row shows it is
+    /// about it, the web rows wait for its answer (`describe`, at most `PoseNamer.timeout`): the web feeds show they are
     /// loading, the classic memes keep what they show. Re-showing the same query searches the words found for it
     /// (`describedPhrase`) and never asks again.
     private func runExpressionSearch(animate: Bool, newQuery: Bool = false) {
@@ -2818,7 +2825,7 @@ private struct DescribedPhrase {
             // The camera already read the held face's emotion: everything ranks at once.
             searchGeneration += 1
             setResults(emotionRanked(sourceItems, query: emotion), animateNew: animate, resetFocus: true)
-            showGiphy(for: .mood(mood), turningPage: newQuery)
+            showWeb(for: .mood(mood))
             showTemplates(for: .mood(mood), turningPage: newQuery, emotion: emotion)
             return
         }
@@ -2831,7 +2838,7 @@ private struct DescribedPhrase {
                                  people: store.people, limit: limit, capsFriends: source != .myStickers)
         setResults(ranked, animateNew: animate, resetFocus: true)
         guard let description = describedPose, let described = poseWords else {
-            showGiphy(for: .mood(mood), turningPage: newQuery)
+            showWeb(for: .mood(mood))
             showTemplates(for: .mood(mood), turningPage: newQuery)
             return
         }
@@ -2839,13 +2846,13 @@ private struct DescribedPhrase {
             // The words are settled for this query: a question still running about it changes nothing.
             cancelDescribing()
             let query = WebQuery.described(from: described.phrase) ?? .mood(mood)
-            showGiphy(for: query, turningPage: newQuery)
+            showWeb(for: query)
             showTemplates(for: query, turningPage: newQuery, fallback: mood)
             return
         }
         // The model's words come within `PoseNamer.timeout`: GIFs for the rule's phrase or the face's mood would cost
-        // one of GIPHY's searches and be replaced at once.
-        awaitGiphyName()
+        // a search and be replaced at once.
+        awaitWebName()
         if templateQuery == nil {
             showTemplates(for: .mood(mood))
         }
@@ -2957,7 +2964,7 @@ private struct DescribedPhrase {
     }
 
     /// Asks the model for the held pose's name, then shows it: the readout (with sparkles), your memes ranked with its
-    /// words when they aren't the rule's phrase, and the GIPHY row and the classic memes for them. An answer for a
+    /// words when they aren't the rule's phrase, and the web feeds and the classic memes for them. An answer for a
     /// query no longer shown (a new face or pose, the panel closed or reopened, typing, the capture view) is dropped;
     /// the model keeps it for the next time the pose is held.
     private func describe(_ description: PoseDescription, of sample: ExpressionSample, mood: Mood, animate: Bool,
@@ -2975,7 +2982,7 @@ private struct DescribedPhrase {
             // .warming too: Esc back from typing restarts the camera and searches the held pose (returnToFace).
             guard self.isPanelVisible, self.mode == .live || self.mode == .warming,
                   self.resultSource == .expression, self.tracker.query?.timestamp == timestamp else {
-                self.stopAwaitingGiphyName()
+                self.stopAwaitingWebName()
                 return
             }
             let phrase = name ?? description.phrase
@@ -2992,7 +2999,7 @@ private struct DescribedPhrase {
                 self.setResults(ranked, animateNew: animate, resetFocus: false)
             }
             let query = WebQuery.described(from: phrase) ?? .mood(mood)
-            self.showGiphy(for: query, turningPage: newQuery)
+            self.showWeb(for: query)
             self.showTemplates(for: query, turningPage: newQuery, fallback: mood)
             self.refreshHint()
         }
@@ -3006,222 +3013,151 @@ private struct DescribedPhrase {
         describingTimestamp = nil
     }
 
-    // MARK: - GIPHY row
+    // MARK: - The web's results
 
-    /// Shows GIPHY's results for `query` in the GIPHY row: at once when searched in the last 10 minutes, else when
-    /// the search answers. The same query already showing (or loading) is left alone, unless `turningPage` (a new face
-    /// caught with the same mood): then the grid shows the next `giphySlots` of GIPHY's results, wrapping around.
-    /// After waiting for a pose's name (`awaitGiphyName`), words that came out the same as the row's show its GIFs
-    /// again, turned the same way.
-    /// Without a GIPHY key the row searches nothing but still takes the query, so KLIPY's feeds follow it.
-    private func showGiphy(for query: WebQuery, turningPage: Bool = false) {
-        guard followsWebWords else { return }
-        if giphyAwaitsName {
-            giphyAwaitsName = false
-            if query == giphyQuery && !giphyFound.isEmpty {
-                if isGiphyLoading { isGiphyLoading = false }
-                if turningPage && giphyFound.count > giphySlots {
-                    giphyPage += 1
-                }
-                showGiphyPage()
-                return
-            }
-        } else if query == giphyQuery && (isGiphyLoading || !giphyResults.isEmpty) {
-            if turningPage && !isGiphyLoading && giphyFound.count > giphySlots {
-                giphyPage += 1
-                showGiphyPage()
-            }
-            return
-        }
-        giphyGeneration += 1
-        let generation = giphyGeneration
-        giphyTask?.cancel()
-        giphyTask = nil
-        giphyQuery = query
-        giphyPage = 0
-        if giphyUnavailable { giphyUnavailable = false }
-        guard showsGiphyRow else {
-            if isGiphyLoading { isGiphyLoading = false }
-            setGiphyResults([])
-            return
-        }
-        if let cached = web.cachedGIFs(for: query) {
-            if isGiphyLoading { isGiphyLoading = false }
-            setGiphyResults(cached)
-            return
-        }
-        // Another query's GIFs never sit under this one.
-        setGiphyResults([])
-        isGiphyLoading = true
-        giphyTask = Task { [weak self] in
-            guard let self else { return }
-            let found = await self.web.gifs(for: query)
-            guard !Task.isCancelled, generation == self.giphyGeneration else { return }
-            self.isGiphyLoading = false
-            self.giphyTask = nil
-            if let found {
-                self.setGiphyResults(found)
-            } else {
-                self.giphyUnavailable = true
-            }
-        }
-    }
-
-    /// Keeps all of `gifs` for paging and shows the current page of them.
-    private func setGiphyResults(_ gifs: [WebGIF]) {
-        giphyFound = gifs
-        showGiphyPage()
-    }
-
-    /// Shows `giphyPage`'s GIFs of `giphyFound` in the row.
-    private func showGiphyPage() {
-        let row = WebDiscover.page(giphyPage, of: giphyFound, size: giphySlots)
-        if giphyResults != row {
-            giphyResults = row
-        }
-        normalizeFocus()
-        // The first GIF copies instantly; others start downloading when focused.
-        if let first = row.first {
-            web.prefetchForCopy([first])
-        }
-    }
-
-    private func clearGiphyRow() {
-        giphyGeneration += 1
-        giphyTask?.cancel()
-        giphyTask = nil
-        giphyWordsTask?.cancel()
-        giphyWordsTask = nil
-        giphyAwaitsName = false
-        giphyFound = []
-        giphyPage = 0
-        if !giphyResults.isEmpty { giphyResults = [] }
-        if giphyQuery != nil { giphyQuery = nil }
-        if isGiphyLoading { isGiphyLoading = false }
-        if giphyUnavailable { giphyUnavailable = false }
-    }
-
-    /// The GIPHY row while the held pose is being named (`describe`): empty and loading, as for a new query, until
-    /// `showGiphy` gets the name's words. A search still answering for the row is dropped from it (WebDiscover keeps
-    /// its results); what the row found before stays in `giphyFound`, so a name that comes out the same words turns
-    /// their page.
-    private func awaitGiphyName() {
-        guard followsWebWords else { return }
-        giphyGeneration += 1
-        giphyTask?.cancel()
-        giphyTask = nil
-        giphyAwaitsName = true
-        if giphyUnavailable { giphyUnavailable = false }
-        if !giphyResults.isEmpty { giphyResults = [] }
-        if !isGiphyLoading { isGiphyLoading = true }
-        normalizeFocus()
-    }
-
-    /// The held pose's name won't be shown (the search moved on: typing, the capture view): the GIPHY row shows what
-    /// it had again, searching its query again (or joining that search) when the wait dropped it before it answered.
-    private func stopAwaitingGiphyName() {
-        guard giphyAwaitsName else { return }
-        giphyAwaitsName = false
-        if isGiphyLoading { isGiphyLoading = false }
-        if let query = giphyQuery, giphyFound.isEmpty {
-            showGiphy(for: query)
+    /// The web feeds go by `query`: at once when it just came in, else when their service answers. The same query
+    /// already showing (or loading) is left alone; one that failed is searched again.
+    private func showWeb(for query: WebQuery) {
+        guard hasGiphy || hasKlipy else { return }
+        if webAwaitsName { webAwaitsName = false }
+        if webQuery == query {
+            showFeeds()
         } else {
-            showGiphyPage()
+            webQuery = query
         }
     }
 
-    /// The GIPHY row follows typed words once typing pauses (at once when GIPHY answered them in the last 10
-    /// minutes). nil words (only filter words, names or a single letter) leave the row as it is.
-    private func scheduleGiphyWords(_ query: WebQuery?) {
-        giphyWordsTask?.cancel()
-        giphyWordsTask = nil
-        guard followsWebWords, let query, query != giphyQuery else { return }
-        if web.cachedGIFs(for: query) != nil {
-            showGiphy(for: query)
+    private func clearWebQuery() {
+        webWordsTask?.cancel()
+        webWordsTask = nil
+        if webAwaitsName { webAwaitsName = false }
+        if webQuery != nil { webQuery = nil }
+    }
+
+    /// While the held pose is being named (`describe`): the feeds are empty and loading, as for a new query, until
+    /// `showWeb` gets the name's words.
+    private func awaitWebName() {
+        guard hasGiphy || hasKlipy else { return }
+        if !webAwaitsName { webAwaitsName = true }
+        normalizeFocus()
+    }
+
+    /// The held pose's name won't be shown (the search moved on: typing, the capture view): the feeds show what they
+    /// had again.
+    private func stopAwaitingWebName() {
+        guard webAwaitsName else { return }
+        webAwaitsName = false
+        showFeeds()
+        normalizeFocus()
+    }
+
+    /// The feeds follow typed words once typing pauses (at once when their results just came in). nil words (only
+    /// filter words, names or a single letter) leave them as they are.
+    private func scheduleWebWords(_ query: WebQuery?) {
+        webWordsTask?.cancel()
+        webWordsTask = nil
+        guard hasGiphy || hasKlipy, let query, query != webQuery else { return }
+        let shown = shownFeeds
+        if !shown.isEmpty, shown.allSatisfy({ discover(for: $0).cachedGIFs(for: query) != nil }) {
+            showWeb(for: query)
             return
         }
-        giphyWordsTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: AppModel.giphyTypingPauseNanoseconds)
+        webWordsTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: AppModel.webTypingPauseNanoseconds)
             guard !Task.isCancelled, let self, self.mode == .text else { return }
-            self.giphyWordsTask = nil
-            self.showGiphy(for: query)
+            self.webWordsTask = nil
+            self.showWeb(for: query)
         }
     }
 
-    // MARK: - Web feeds (GIPHY Stickers, KLIPY GIFs, KLIPY Stickers)
-
-    /// The GIPHY row follows the face and typed words while either service has a key.
-    private var followsWebWords: Bool { showsGiphyRow || showsKlipy }
+    /// The feeds the source shows, of the services that are on and have a key. Never two services' at once: GIPHY and
+    /// KLIPY both forbid it. All shows KLIPY's (GIFs only while they are the GIFs From choice), never GIPHY's, whose
+    /// rules keep its GIFs out of a grid with anything else.
+    var shownFeeds: [WebFeed] {
+        switch source {
+        case .all:
+            guard hasKlipy else { return [] }
+            return gifService == .klipy ? [.klipyGIFs, .klipyMemes] : [.klipyMemes]
+        case .classicMemes:
+            return hasKlipy ? [.klipyMemes] : []
+        default:
+            guard let feed = WebFeed(source), isAvailable(feed) else { return [] }
+            return [feed]
+        }
+    }
 
     /// Whether `feed`'s service is on and has a key.
     private func isAvailable(_ feed: WebFeed) -> Bool {
         switch feed.service {
-        case .giphy: return showsGiphyRow
-        case .klipy: return showsKlipy
+        case .giphy: return hasGiphy
+        case .klipy: return hasKlipy
         }
     }
 
     /// Where `feed`'s results come from.
     func discover(for feed: WebFeed) -> WebDiscover {
         switch feed {
+        case .giphyGIFs: return web
         case .giphyStickers: return webStickers
         case .klipyGIFs: return klipy
         case .klipyStickers: return klipyStickers
+        case .klipyMemes: return klipyMemes
         }
     }
 
-    /// The source's feed for the words GIPHY's GIFs go by (trending before a face or words), while a feed's source
-    /// shows. The same feed and query already showing (or loading) is left alone.
-    private func showFeed() {
-        guard let feed = WebFeed(source), isAvailable(feed) else { return }
-        let query = giphyQuery ?? .trending
-        if feed == feedShown && query == feedQuery && (isFeedLoading || !feedResults.isEmpty) { return }
-        feedGeneration += 1
-        let generation = feedGeneration
-        feedTask?.cancel()
-        feedTask = nil
-        feedQuery = query
-        feedShown = feed
-        if feedUnavailable { feedUnavailable = false }
-        let feedSource = discover(for: feed)
-        if let cached = feedSource.cachedGIFs(for: query) {
-            if isFeedLoading { isFeedLoading = false }
-            setFeedResults(cached)
-            return
-        }
-        setFeedResults([])
-        isFeedLoading = true
-        feedTask = Task { [weak self] in
-            guard let self else { return }
-            let found = await feedSource.gifs(for: query)
-            guard !Task.isCancelled, generation == self.feedGeneration else { return }
-            self.isFeedLoading = false
-            self.feedTask = nil
-            if let found {
-                self.setFeedResults(found)
-            } else {
-                self.feedUnavailable = true
+    /// What `feed` shows for the words the panel is on: nil before it was asked for them. Another query's results never
+    /// show under this one.
+    func feedState(_ feed: WebFeed) -> FeedState? {
+        guard let query = feedQuery else { return nil }
+        if webAwaitsName { return FeedState(query: query, isLoading: true) }
+        guard let state = feeds[feed], state.query == query else { return nil }
+        return state
+    }
+
+    /// All waits for `webQuery`; a web source by itself shows what's trending without one.
+    private var feedQuery: WebQuery? {
+        webQuery ?? (source == .all ? nil : .trending)
+    }
+
+    /// Searches the source's feeds for the words the panel is on. A feed already showing (or loading) them is left alone.
+    private func showFeeds() {
+        guard !webAwaitsName, let query = feedQuery else { return }
+        for feed in shownFeeds {
+            if let state = feeds[feed], state.query == query, state.isLoading || !state.results.isEmpty { continue }
+            feedTasks[feed]?.cancel()
+            feedTasks[feed] = nil
+            let discover = discover(for: feed)
+            if let cached = discover.cachedGIFs(for: query) {
+                setFeed(feed, FeedState(query: query, results: cached))
+                continue
+            }
+            setFeed(feed, FeedState(query: query, isLoading: true))
+            feedTasks[feed] = Task { [weak self] in
+                let found = await discover.gifs(for: query)
+                guard !Task.isCancelled, let self else { return }
+                self.feedTasks[feed] = nil
+                self.setFeed(feed, FeedState(query: query, results: found ?? [], isUnavailable: found == nil))
             }
         }
     }
 
-    private func setFeedResults(_ stickers: [WebGIF]) {
-        if feedResults != stickers { feedResults = stickers }
+    private func setFeed(_ feed: WebFeed, _ state: FeedState) {
+        if feeds[feed] != state { feeds[feed] = state }
         normalizeFocus()
-        if let first = stickers.first, let feed = feedShown, WebFeed(source) == feed {
+        // The first result of a source of its own is the one ↵ copies.
+        if let first = state.results.first, WebFeed(source) == feed {
             discover(for: feed).prefetchForCopy([first])
         }
     }
 
-    private func clearFeed() {
-        feedGeneration += 1
-        feedTask?.cancel()
-        feedTask = nil
-        feedQuery = nil
-        feedShown = nil
-        if !feedResults.isEmpty { feedResults = [] }
-        if isFeedLoading { isFeedLoading = false }
-        if feedUnavailable { feedUnavailable = false }
+    private func cancelFeedTasks() {
+        feedTasks.values.forEach { $0.cancel() }
+        feedTasks = [:]
+    }
+
+    private func clearFeeds() {
+        cancelFeedTasks()
+        if !feeds.isEmpty { feeds = [:] }
     }
 
     // MARK: - Classic memes row
@@ -3329,64 +3265,74 @@ private struct DescribedPhrase {
         if templatesUnavailable { templatesUnavailable = false }
     }
 
-    /// Leaving typed words: the GIPHY row stops showing results for them (back to trending with the recent picks), the
+    /// Leaving typed words: the web feeds stop showing results for them (back to trending with the recent picks), the
     /// classic memes go back to the popular ones (a face, if one is held, picks others right after).
     private func dropTypedWebQueries() {
-        giphyWordsTask?.cancel()
-        giphyWordsTask = nil
-        if case .words? = giphyQuery { clearGiphyRow() }
+        webWordsTask?.cancel()
+        webWordsTask = nil
+        if case .words? = webQuery { clearWebQuery() }
         if case .words? = templateQuery { showTemplates(for: .trending) }
     }
 
     // MARK: - Tiles
 
-    /// How many of GIPHY's GIFs the grid shows: all of a search's (WebDiscover asks for 24).
-    private var giphySlots: Int { 24 }
+    /// KLIPY's section in All shows this many rows; the GIFs and Memes sources show everything found.
+    private static let klipyRowsInAll = 4
 
-    /// What the grid shows, in order. All Sources: on open, your recent picks taking turns with GIPHY's trending GIFs
-    /// and the popular classic memes (`HomeMix`); for a search, a first row mixing your best matches with the classic
-    /// memes (`ForYouMix`), then GIPHY's GIFs in GIPHY's order, then the rest of yours and of the classic memes. The
-    /// other sources show their own.
+    /// What the grid shows, in order. All: a row of yours and the classic memes (on open your recent picks and the
+    /// popular ones taking turns, `TurnMix`; for a search your best matches, `ForYouMix`), then KLIPY's GIFs and memes in
+    /// a section of their own, then the rest of yours and of the classic memes. Memes: a row of classic memes, KLIPY's
+    /// memes in their own section, the rest of the classic memes. The other sources show their own.
     private func makeLayout() -> PickerLayout {
         let columns = gridColumns
-        let ownPicks = results.map { Pick.meme($0.item) }
+        var ownPicks = results.map { Pick.meme($0.item) }
+        // The sticker just made (Clip me, Make emoji) comes first, wherever the ranking put it.
+        var newPick: Pick?
+        if let id = newStickerID, source == .all || source == .myStickers || source == .emoji, groupFilterAllows(id),
+           let item = store.item(id: id), source.shows(item: item) {
+            newPick = .meme(item)
+            ownPicks.removeAll { if case let .meme(shown) = $0 { return shown.id == id }; return false }
+        }
         let templatePicks = showsTemplateRow ? templateResults.map { Pick.template($0) } : []
-        let gifPicks = showsGiphyRow ? giphyResults.map { Pick.gif($0) } : []
+        let templatesLoading = showsTemplateRow && isTemplatesLoading
         var picks: [Pick] = []
         var loading = false
         var message: String?
         switch source {
         case .all:
+            var first: [Pick]
+            var rest: [Pick]
             if resultSource == .recent {
-                picks = HomeMix.picks(own: ownPicks.count, gifs: gifPicks.count, templates: templatePicks.count)
-                    .map { pick in
-                        switch pick {
-                        case let .own(index): return ownPicks[index]
-                        case let .gif(index): return gifPicks[index]
-                        case let .template(index): return templatePicks[index]
-                        }
-                    }
+                let mix = TurnMix.picks([ownPicks.count, templatePicks.count])
+                    .map { $0.list == 0 ? ownPicks[$0.index] : templatePicks[$0.index] }
+                first = Array(mix.prefix(columns))
+                rest = Array(mix.dropFirst(columns))
             } else {
-                let mix = ForYouMix.row(own: results.map { TileKind($0.item) }, templates: templatePicks.count,
-                                        slots: columns)
+                let kinds = ownPicks.compactMap { pick -> TileKind? in
+                    if case let .meme(item) = pick { return TileKind(item) }
+                    return nil
+                }
                 var usedOwn = Set<Int>()
                 var usedTemplates = Set<Int>()
-                for pick in mix {
+                first = ForYouMix.row(own: kinds, templates: templatePicks.count, slots: columns).map { pick in
                     switch pick {
                     case let .own(index):
                         usedOwn.insert(index)
-                        picks.append(ownPicks[index])
+                        return ownPicks[index]
                     case let .template(index):
                         usedTemplates.insert(index)
-                        picks.append(templatePicks[index])
+                        return templatePicks[index]
                     }
                 }
-                picks += gifPicks
-                picks += ownPicks.indices.filter { !usedOwn.contains($0) }.map { ownPicks[$0] }
-                picks += templatePicks.indices.filter { !usedTemplates.contains($0) }.map { templatePicks[$0] }
+                rest = ownPicks.indices.filter { !usedOwn.contains($0) }.map { ownPicks[$0] }
+                    + templatePicks.indices.filter { !usedTemplates.contains($0) }.map { templatePicks[$0] }
             }
-            loading = (showsGiphyRow && isGiphyLoading) || (showsTemplateRow && isTemplatesLoading)
-            message = ownEmptyMessage
+            if let newPick {
+                first.insert(newPick, at: 0)
+                if first.count > columns { rest.insert(first.removeLast(), at: 0) }
+            }
+            return klipyLayout(first: first, rest: rest, isLoading: templatesLoading, columns: columns,
+                               limit: columns * AppModel.klipyRowsInAll, message: ownEmptyMessage)
         case .favorites:
             picks = ownPicks
             message = savedEmptyMessage
@@ -3400,59 +3346,68 @@ private struct DescribedPhrase {
         case .emoji:
             picks = ownPicks
             message = emojiEmptyMessage
-        case .giphyGIFs:
-            picks = gifPicks
-            loading = showsGiphyRow && isGiphyLoading
-            if showsGiphyRow {
-                message = giphyEmptyMessage
-            } else if store.settings.webDiscoverEnabled {
-                message = "Set a GIPHY API key in the menu for GIPHY’s GIFs and stickers."
-            } else {
-                message = AppModel.webOffMessage
-            }
-        case .giphyStickers, .klipyGIFs, .klipyStickers:
+        case .giphyGIFs, .giphyStickers, .klipyGIFs, .klipyStickers:
             guard let feed = WebFeed(source) else { break }
-            let available = isAvailable(feed)
+            let state = isAvailable(feed) ? feedState(feed) : nil
+            picks = (state?.results ?? []).map { Pick.feed($0, feed) }
+            loading = state?.isLoading ?? false
             let name = feed.service.name
-            // Only the feed's own results, never another feed's left from before.
-            let shown = available && feedShown == feed
-            picks = shown ? feedResults.map { Pick.feed($0, feed) } : []
-            loading = shown && isFeedLoading
             if !store.settings.webDiscoverEnabled {
                 message = AppModel.webOffMessage
-            } else if !available {
+            } else if !isAvailable(feed) {
                 message = "Set a \(name) API key in the menu for \(name)’s GIFs and stickers."
-            } else if feedUnavailable {
+            } else if state?.isUnavailable == true {
                 message = "\(name) isn’t answering right now."
             } else {
                 message = "Nothing on \(name) for this one."
             }
         case .classicMemes:
-            picks = templatePicks
-            loading = showsTemplateRow && isTemplatesLoading
             if !showsTemplateRow {
                 message = AppModel.webOffMessage
             } else if templatesUnavailable {
-                message = "Imgflip isn’t answering right now."
+                message = "Memes aren’t loading right now."
+            } else if let query = templateQuery, query != .trending {
+                message = "No memes for “\(query.label)”."
             } else {
-                if let query = templateQuery, query != .trending {
-                    message = "No classic memes for “\(query.label)”."
-                } else {
-                    message = "No classic memes."
-                }
+                message = "No memes."
             }
+            return klipyLayout(first: Array(templatePicks.prefix(columns)), rest: Array(templatePicks.dropFirst(columns)),
+                               isLoading: templatesLoading, columns: columns, limit: nil, message: message)
         }
-        // The sticker just made (Clip me, Make emoji) comes first, wherever the ranking put it.
-        if let id = newStickerID, source == .all || source == .myStickers || source == .emoji, groupFilterAllows(id),
-           let item = store.item(id: id), source.shows(item: item) {
-            picks.removeAll { if case let .meme(shown) = $0 { return shown.id == id }; return false }
-            picks.insert(.meme(item), at: 0)
-        }
+        if let newPick { picks.insert(newPick, at: 0) }
         return PickerLayout(picks: picks, columns: columns, isLoading: loading, message: message,
                             title: sectionTitle)
     }
 
-    private static let webOffMessage = "Turn on Web Discover in the menu for GIPHY and the classic memes."
+    /// `first` under the grid's title, KLIPY's results under their own ("From KLIPY", with its credit), then `rest`:
+    /// KLIPY's terms don't let its results be combined with others', so they are never in one run. One plain run when
+    /// the source shows nothing of KLIPY's, or KLIPY has nothing. While KLIPY's load, `rest` waits: the placeholders
+    /// are KLIPY's. `limit`: the most KLIPY results shown.
+    private func klipyLayout(first: [Pick], rest: [Pick], isLoading: Bool, columns: Int, limit: Int?,
+                             message: String?) -> PickerLayout {
+        let shown = shownFeeds
+        let states = shown.map { feedState($0) }
+        let found = states.map { $0?.results ?? [] }
+        let klipyLoading = states.contains { $0?.isLoading ?? false }
+        var klipyPicks: [Pick] = []
+        // Waits for both feeds, so the tiles don't change places as the second comes in.
+        if !klipyLoading {
+            klipyPicks = TurnMix.picks(found.map(\.count)).map { Pick.feed(found[$0.list][$0.index], shown[$0.list]) }
+            if let limit { klipyPicks = Array(klipyPicks.prefix(limit)) }
+        }
+        guard klipyLoading || !klipyPicks.isEmpty else {
+            return PickerLayout(picks: first + rest, columns: columns, isLoading: isLoading, message: message,
+                                title: sectionTitle)
+        }
+        var sections = [SectionPicks(picks: first),
+                        SectionPicks(title: "From KLIPY", service: .klipy, picks: klipyPicks, isLoading: klipyLoading)]
+        if !klipyLoading {
+            sections.append(SectionPicks(title: source == .classicMemes ? "More classic memes" : "More", picks: rest))
+        }
+        return PickerLayout(sectioned: sections, columns: columns, message: message, title: sectionTitle)
+    }
+
+    private static let webOffMessage = "Turn on Web Discover in the menu for GIFs, stickers and memes from the web."
 
     /// Over the grid: what it shows.
     private var sectionTitle: String {
@@ -3507,20 +3462,13 @@ private struct DescribedPhrase {
         return hasMemes ? "No memes match." : "Your memes will show here."
     }
 
-    /// What GIPHY's row says while it has no GIFs; nil while they load.
-    private var giphyEmptyMessage: String? {
-        if isGiphyLoading { return nil }
-        if giphyUnavailable { return "GIPHY isn’t answering right now." }
-        return giphyQuery == nil ? "Make a face or a pose for GIFs from GIPHY." : "Nothing on GIPHY for this one."
-    }
-
     /// The mascot's face over an empty grid: puzzled by words nothing matches, sorry when a service doesn't answer.
     var emptyGridFace: MascotFace {
         if mode == .text { return MascotFace(.confused) }
         let isDown: Bool
         switch source {
-        case .giphyGIFs: isDown = giphyUnavailable
-        case .giphyStickers, .klipyGIFs, .klipyStickers: isDown = feedUnavailable
+        case .giphyGIFs, .giphyStickers, .klipyGIFs, .klipyStickers:
+            isDown = shownFeeds.contains { feedState($0)?.isUnavailable == true }
         case .classicMemes: isDown = templatesUnavailable
         default: isDown = false
         }
@@ -3586,14 +3534,14 @@ private struct DescribedPhrase {
         let ranked = ranker.rank(sourceItems, query: .text(raw, face: nil, weights: .uniform), people: store.people, limit: limit)
         setResults(ranked, animateNew: false, resetFocus: true)
         updateNamingPrompt(raw: raw, hasResults: !ranked.isEmpty)
-        // GIPHY and the classic memes follow the words too (without filter words or your people's names). A name
+        // The web feeds and the classic memes follow the words too (without filter words or your people's names). A name
         // being set up ("Is one of these Sam?") is not a person's name yet: while the panel asks, a word that isn't
-        // ordinary meme vocabulary ("sad", "facepalm", "cat") stays off GIPHY.
+        // ordinary meme vocabulary ("sad", "facepalm", "cat") stays off the web.
         let parsed = TextQuery.parse(raw, people: store.people)
         let words = WebQuery.words(from: parsed.terms)
         let pendingName = naming != nil ? parsed.possibleName : nil
         let holdsBackName = pendingName.map { !MemeTemplateCatalog.isMemeWord($0) } ?? false
-        scheduleGiphyWords(holdsBackName ? nil : words)
+        scheduleWebWords(holdsBackName ? nil : words)
         if let words {
             showTemplates(for: words)
         }
@@ -3707,11 +3655,9 @@ private struct DescribedPhrase {
         }
     }
 
-    /// A focused GIPHY GIF or classic meme starts downloading, so copying it is instant.
+    /// A focused web result or classic meme starts downloading, so copying it is instant.
     private func prefetchFocused() {
         switch focusedPick {
-        case let .gif(gif)?:
-            web.prefetchForCopy([gif])
         case let .feed(gif, feed)?:
             discover(for: feed).prefetchForCopy([gif])
         case let .template(template)?:
@@ -3724,9 +3670,9 @@ private struct DescribedPhrase {
     // MARK: - Text
 
     private func queryTextWasEdited(previous: String) {
-        // A GIPHY search waits for typing to pause: any keystroke restarts the wait.
-        giphyWordsTask?.cancel()
-        giphyWordsTask = nil
+        // A web search waits for typing to pause: any keystroke restarts the wait.
+        webWordsTask?.cancel()
+        webWordsTask = nil
         let now = CACurrentMediaTime()
         lastTextEditAt = now
         textDebounceTask?.cancel()
@@ -3934,11 +3880,6 @@ private struct DescribedPhrase {
         case let .meme(item):
             if FileManager.default.fileExists(atPath: item.fileURL.path) { return item.fileURL }
             return await downloadFromICloud(item.fileURL)
-        case let .gif(gif):
-            let slowNotice = AppModel.slowCopyNotice()
-            let url = await web.prepareForCopy(gif)
-            slowNotice.cancel()
-            return url
         case let .feed(gif, feed):
             let slowNotice = AppModel.slowCopyNotice()
             let url = await discover(for: feed).prepareForCopy(gif)
@@ -3987,8 +3928,8 @@ private struct DescribedPhrase {
         switch pick {
         case let .meme(item):
             return item
-        case let .gif(gif), let .feed(gif, _):
-            return LibraryItem(fileURL: fileURL, displayName: gif.title, kind: .web, source: gif.provider, contentHash: gif.provider.lowercased() + ":" + gif.id, isAnimated: true, remoteURL: gif.fullURL)
+        case let .feed(gif, feed):
+            return LibraryItem(fileURL: fileURL, displayName: gif.title, kind: .web, source: gif.provider, contentHash: gif.provider.lowercased() + ":" + gif.id, isAnimated: feed.kind != .memes, remoteURL: gif.fullURL)
         case let .template(template):
             return LibraryItem(fileURL: fileURL, displayName: template.name, kind: .web, source: "Imgflip", contentHash: "imgflip:" + template.id, isAnimated: false, remoteURL: template.url)
         }
@@ -4005,14 +3946,18 @@ private struct DescribedPhrase {
         store.recents = recents
     }
 
-    /// GIPHY tiles drag the full GIF, fetched when the receiving app asks for it, as "reaction.gif".
-    private func giphyDragProvider(for gif: WebGIF, from web: WebDiscover) -> NSItemProvider {
+    /// A web feed's tiles drag the full GIF, fetched when the receiving app asks for it, as "reaction.gif"; a meme as
+    /// "meme.png".
+    private func webDragProvider(for gif: WebGIF, from web: WebDiscover) -> NSItemProvider {
         let provider = NSItemProvider()
-        let fileName = "reaction.gif"
-        provider.suggestedName = "reaction"
+        let isMeme = web.kind == .memes
+        let type: UTType = isMeme ? (UTType(filenameExtension: gif.fullURL.pathExtension) ?? .png) : .gif
+        let name = isMeme ? "meme" : "reaction"
+        let fileName = name + "." + (type.preferredFilenameExtension ?? "png")
+        provider.suggestedName = name
         // The load handler runs on a background queue when the receiving app asks for the file, so it is
         // explicitly @Sendable (not main-actor isolated) and hops to the main actor for the download.
-        provider.registerFileRepresentation(forTypeIdentifier: UTType.gif.identifier, fileOptions: [], visibility: .all) { @Sendable completion in
+        provider.registerFileRepresentation(forTypeIdentifier: type.identifier, fileOptions: [], visibility: .all) { @Sendable completion in
             Task { @MainActor in
                 let prepared = await web.prepareForCopy(gif)
                 let shared = prepared.flatMap { makeDragCopy(of: $0, named: fileName) }
@@ -4173,20 +4118,21 @@ private struct DescribedPhrase {
         describedPhrase = nil
         emotionRoute = nil
         cueHistory.reset()
-        clearGiphyRow()
-        showsGiphyRow = store.settings.webDiscoverEnabled && web.hasAPIKey
-        showsKlipy = store.settings.webDiscoverEnabled && klipy.hasAPIKey
+        // Always open on search in All, so ⌥M then ↩ repeats your last pick. Before the web's words are cleared: a
+        // web source left showing would search for what's trending.
+        if source != .all { source = .all }
+        clearWebQuery()
+        clearFeeds()
+        hasGiphy = store.settings.webDiscoverEnabled && web.hasAPIKey
+        hasKlipy = store.settings.webDiscoverEnabled && klipy.hasAPIKey
         clearTemplateRow()
         showsTemplateRow = store.settings.webDiscoverEnabled
         if holdProgress != 0 { holdProgress = 0 }
         if !newResultIDs.isEmpty { newResultIDs = [] }
         if showSetupCard { showSetupCard = false }
-        // Always open on search in All Sources, so ⌥M then ↩ repeats your last pick.
-        if source != .all { source = .all }
         if groupFilter != .all { groupFilter = .all }
         if faceSearchOn { faceSearchOn = false }
         closeMenu()
-        clearFeed()
         lastTextEditAt = 0
         liveSince = nil
         faceMissing = false
@@ -4200,17 +4146,12 @@ private struct DescribedPhrase {
     private func cancelSessionTasks() {
         textDebounceTask?.cancel()
         textDebounceTask = nil
-        giphyTask?.cancel()
-        giphyTask = nil
-        giphyGeneration += 1
-        giphyWordsTask?.cancel()
-        giphyWordsTask = nil
+        webWordsTask?.cancel()
+        webWordsTask = nil
         templateTask?.cancel()
         templateTask = nil
         templateGeneration += 1
-        feedTask?.cancel()
-        feedTask = nil
-        feedGeneration += 1
+        cancelFeedTasks()
         cancelDescribing()
         imageTask?.cancel()
         imageTask = nil

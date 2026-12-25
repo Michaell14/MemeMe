@@ -6,7 +6,7 @@ struct WebGIF: Codable, Hashable {
     let title: String
     let stillURL: URL        // GIPHY images.fixed_width_small_still.url; KLIPY file.sm.jpg
     let previewURL: URL?     // small and animated: GIPHY images.fixed_width_small.url; KLIPY file.sm.gif
-    let fullURL: URL         // what is copied: GIPHY images.downsized.url (≤ 2 MB); KLIPY file.md.gif
+    let fullURL: URL         // what is copied: GIPHY images.downsized.url (≤ 2 MB); KLIPY file.md.gif (a meme: file.hd.png)
     let width: Int
     let height: Int
     let pageURL: URL?
@@ -33,15 +33,18 @@ enum WebService: String, Sendable, Hashable {
     }
 }
 
-/// What is searched: a service's GIFs or its stickers (animated, on transparent). Both come back in the same shape.
+/// What is searched: a service's GIFs, its stickers (animated, on transparent) or its memes (still pictures; KLIPY's
+/// only). All come back in the same shape. The raw value is KLIPY's name for it in a request's path.
 enum WebKind: String, Sendable {
     case gifs, stickers
+    case memes = "static-memes"
 }
 
 /// A GIF search backend. Only the mood word, the typed words, or the few words naming a pose (made on the Mac) are
 /// ever sent.
 protocol GIFProvider: Sendable {
     var name: String { get }
+    var kind: WebKind { get }
     func search(_ query: String, limit: Int) async throws -> [WebGIF]
     /// What's popular on the service right now; nothing about you is sent.
     func trending(limit: Int) async throws -> [WebGIF]

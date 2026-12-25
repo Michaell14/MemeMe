@@ -39,13 +39,13 @@ final class PickerSourceTests: XCTestCase {
     }
 
     func testTheGIFServiceIsThePickedOneWithAKey() {
-        XCTAssertEqual(GIFService.resolved(preferred: nil, giphyHasKey: true, klipyHasKey: true), .giphy)
-        XCTAssertEqual(GIFService.resolved(preferred: .klipy, giphyHasKey: true, klipyHasKey: true), .klipy)
+        XCTAssertEqual(GIFService.resolved(preferred: nil, giphyHasKey: true, klipyHasKey: true), .klipy)
+        XCTAssertEqual(GIFService.resolved(preferred: .giphy, giphyHasKey: true, klipyHasKey: true), .giphy)
         XCTAssertEqual(GIFService.resolved(preferred: .klipy, giphyHasKey: true, klipyHasKey: false), .giphy,
                        "a picked service without a key falls back")
-        XCTAssertEqual(GIFService.resolved(preferred: nil, giphyHasKey: false, klipyHasKey: true), .klipy,
-                       "KLIPY when only it has a key")
-        XCTAssertEqual(GIFService.resolved(preferred: .klipy, giphyHasKey: false, klipyHasKey: false), .giphy)
+        XCTAssertEqual(GIFService.resolved(preferred: nil, giphyHasKey: true, klipyHasKey: false), .giphy,
+                       "GIPHY when only it has a key")
+        XCTAssertEqual(GIFService.resolved(preferred: .giphy, giphyHasKey: false, klipyHasKey: false), .klipy)
     }
 
     func testEachSourceShowsItsOwnThings() {
@@ -62,9 +62,7 @@ final class PickerSourceTests: XCTestCase {
         XCTAssertFalse(PickerSource.onMyMac.shows(.sticker))
         XCTAssertTrue(PickerSource.myStickers.shows(.sticker))
         XCTAssertFalse(PickerSource.myStickers.shows(.meme))
-        XCTAssertEqual(PickerSource.allCases.filter(\.showsGiphyGIFs), [.all, .giphyGIFs])
         XCTAssertEqual(PickerSource.allCases.filter(\.showsTemplates), [.all, .classicMemes])
-        XCTAssertEqual(PickerSource.allCases.filter(\.showsGiphyStickers), [.giphyStickers])
         XCTAssertEqual(PickerSource.allCases.filter(\.showsOwn), [.all, .favorites, .onMyMac, .myStickers, .emoji])
     }
 
@@ -121,15 +119,12 @@ final class PickerSourceTests: XCTestCase {
         XCTAssertTrue(ForYouMix.row(own: [.meme], templates: 3, slots: 0).isEmpty)
     }
 
-    func testTheHomePageTakesTurnsBetweenYoursTrendingGIFsAndClassicMemes() {
-        XCTAssertEqual(HomeMix.picks(own: 2, gifs: 2, templates: 2),
-                       [.own(0), .gif(0), .template(0), .own(1), .gif(1), .template(1)])
-        // Yours run out first: GIPHY's and the classic memes keep taking turns.
-        XCTAssertEqual(HomeMix.picks(own: 1, gifs: 3, templates: 1),
-                       [.own(0), .gif(0), .template(0), .gif(1), .gif(2)])
-        // First run (nothing of yours) or Web Discover off.
-        XCTAssertEqual(HomeMix.picks(own: 0, gifs: 1, templates: 2), [.gif(0), .template(0), .template(1)])
-        XCTAssertEqual(HomeMix.picks(own: 3, gifs: 0, templates: 0), [.own(0), .own(1), .own(2)])
-        XCTAssertTrue(HomeMix.picks(own: 0, gifs: 0, templates: -1).isEmpty)
+    func testListsTakeTurns() {
+        func turns(_ counts: [Int]) -> [[Int]] { TurnMix.picks(counts).map { [$0.list, $0.index] } }
+        XCTAssertEqual(turns([2, 2]), [[0, 0], [1, 0], [0, 1], [1, 1]])
+        XCTAssertEqual(turns([1, 3]), [[0, 0], [1, 0], [1, 1], [1, 2]], "one runs out: the other goes on")
+        XCTAssertEqual(turns([0, 2]), [[1, 0], [1, 1]], "the first run: nothing of yours")
+        XCTAssertTrue(turns([0, -1]).isEmpty)
+        XCTAssertTrue(turns([]).isEmpty)
     }
 }

@@ -102,8 +102,6 @@ public enum PickerSource: String, CaseIterable, Sendable {
         return nil
     }
 
-    public var showsGiphyGIFs: Bool { self == .all || self == .giphyGIFs }
-    public var showsGiphyStickers: Bool { self == .giphyStickers }
     public var showsTemplates: Bool { self == .all || self == .classicMemes }
 }
 
@@ -111,14 +109,12 @@ public enum PickerSource: String, CaseIterable, Sendable {
 public enum GIFService: String, Codable, CaseIterable, Sendable {
     case giphy, klipy
 
-    /// The service the GIFs and Stickers sources use: the one picked (`preferred`) while it has a key, else GIPHY
-    /// with a key, else KLIPY with a key, else GIPHY (whose sources then say to set a key).
+    /// The service the GIFs and Stickers sources use: the one picked (`preferred`) while it has a key, else KLIPY
+    /// with a key, else GIPHY with a key, else KLIPY (whose sources then say to set a key).
     public static func resolved(preferred: GIFService?, giphyHasKey: Bool, klipyHasKey: Bool) -> GIFService {
         func hasKey(_ service: GIFService) -> Bool { service == .giphy ? giphyHasKey : klipyHasKey }
         if let preferred, hasKey(preferred) { return preferred }
-        if giphyHasKey { return .giphy }
-        if klipyHasKey { return .klipy }
-        return .giphy
+        return giphyHasKey && !klipyHasKey ? .giphy : .klipy
     }
 }
 
@@ -170,33 +166,25 @@ public enum ForYouMix {
     }
 }
 
-/// All Sources on open: your recent picks mixed with what's trending on GIPHY and Imgflip's most popular classic
-/// memes, so the home page is never only yours. The three take turns (yours, a GIF, a classic meme, yours…), each in
-/// its own order, your most recent first; when one runs out the others keep taking turns.
-public enum HomeMix {
-    public enum Pick: Equatable, Sendable {
-        /// An index into your recent things.
-        case own(Int)
-        /// An index into GIPHY's trending GIFs.
-        case gif(Int)
-        /// An index into the popular classic memes.
-        case template(Int)
+/// Lists taking turns (one of the first, one of the second, …), each in its own order; when one runs out the others
+/// go on. All's first row on open (your recent picks, the popular classic memes), and KLIPY's GIFs with its memes.
+public enum TurnMix {
+    public struct Pick: Equatable, Sendable {
+        /// Which list, and which of its items.
+        public let list: Int
+        public let index: Int
+
+        public init(list: Int, index: Int) {
+            self.list = list
+            self.index = index
+        }
     }
 
-    public static func picks(own: Int, gifs: Int, templates: Int) -> [Pick] {
-        let counts = [max(0, own), max(0, gifs), max(0, templates)]
-        var next = [0, 0, 0]
+    public static func picks(_ counts: [Int]) -> [Pick] {
         var picks: [Pick] = []
-        picks.reserveCapacity(counts.reduce(0, +))
-        while next != counts {
-            for lane in 0..<3 where next[lane] < counts[lane] {
-                let index = next[lane]
-                next[lane] += 1
-                switch lane {
-                case 0: picks.append(.own(index))
-                case 1: picks.append(.gif(index))
-                default: picks.append(.template(index))
-                }
+        for index in 0..<max(0, counts.max() ?? 0) {
+            for list in counts.indices where index < counts[list] {
+                picks.append(Pick(list: list, index: index))
             }
         }
         return picks

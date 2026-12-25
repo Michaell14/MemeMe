@@ -2,7 +2,7 @@
 
 A tiny macOS menu-bar app for reaction images. In any chat, press **⌥M**, type or make a face, and pick a reaction. It is copied to the clipboard and you are back in the chat. Paste it with ⌘V. MemeMe never pastes or sends anything for you.
 
-- **Search first, your face to refine.** The panel opens on a search field with your recent picks under it. Type to search, or press **⌘F** and hold an expression: results follow it. Results come from memes you already have on your Mac, stickers you made, and (optionally) GIPHY and the classic memes; the source menu beside the search field shows **All** or one kind: GIFs, Stickers, Memes, or your own.
+- **Search first, your face to refine.** The panel opens on a search field with your recent picks under it. Type to search, or press **⌘F** and hold an expression: results follow it. Results come from memes you already have on your Mac, stickers you made, and (optionally) KLIPY or GIPHY and the classic memes; the source menu beside the search field shows **All** or one kind: GIFs, Stickers, Memes, or your own.
 - **One commit.** ↵, ⌘1–⌘9, or a click copies the result and closes the panel. **Actions (⌘K)** copy a link or Markdown, add to Favorites, find more like it, or show it in Finder.
 - **On your Mac.** Swift and Apple frameworks only, no third-party packages. One small bundled Core ML model (an emotion model, see [How matching works](#how-matching-works)) ranks a held face on the Mac; frames never leave it. The camera runs only while face search is on.
 
@@ -86,17 +86,17 @@ Every change to the app on the default branch is released automatically. When `S
 |---|---|
 | ⌥M | Open or close the panel (in any app, no permission needed) |
 | ⌘F, or **Search with your face** at the bottom left | Turns the camera on (again turns it off). Then make a face: hold it for about 0.3 s; a different face needs about 0.6 s (the ring fills), or 0.3 s if you relax your face in between. Small changes count: stick your tongue out, wink, raise one eyebrow, purse your lips, smirk or roll your eyes, and the search goes by "tongue out", "wink", "raised eyebrow", "duck face", "smirk" or "eye roll". The same word caught again shows the next GIFs and classic memes |
-| Strike a pose | Arms up, a T-pose, a flex, a dab, hands on hips, arms crossed, one arm up, a wave (palm open to the camera), a bow, hands on your head, a facepalm, a shrug, clapping, a thumbs up, peace, pointing: memes with that pose come first, GIPHY and the classic memes are searched for it, and the word beside the notch names the pose. Any other finger pattern (horns, hang loose, finger guns) counts as a hand sign too, except while a hand rests in front of you holding a phone or a mug. A pose with no word of its own (one arm flexed, horns, a hand on your chin) is named in a few words on your Mac ("flexing", "rock on", "thinking") and searched by them: by Apple's on-device model on macOS 26 with Apple Intelligence on (sparkles beside the word), else by MemeMe's own rules. Step back so your arms (and hips) are in view, and hold each pose for a second |
+| Strike a pose | Arms up, a T-pose, a flex, a dab, hands on hips, arms crossed, one arm up, a wave (palm open to the camera), a bow, hands on your head, a facepalm, a shrug, clapping, a thumbs up, peace, pointing: memes with that pose come first, the web is searched for it, and the word beside the notch names the pose. Any other finger pattern (horns, hang loose, finger guns) counts as a hand sign too, except while a hand rests in front of you holding a phone or a mug. A pose with no word of its own (one arm flexed, horns, a hand on your chin) is named in a few words on your Mac ("flexing", "rock on", "thinking") and searched by them: by Apple's on-device model on macOS 26 with Apple Intelligence on (sparkles beside the word), else by MemeMe's own rules. Step back so your arms (and hips) are in view, and hold each pose for a second |
 | Space | Use the current face now, even a neutral one (only while the search field is empty) |
 | ⌥S, ⇧Space or ✂ Clip me (while face search is on) | Clip your reaction as a sticker: tap for a still one, hold for a moving one of up to 3 s. You are cut out on your Mac (Apple's subject lifting), saved to My Stickers and copied at once, ready to paste; **Rename** or **Undo** on the notice, and chips to file it in your groups |
 | ↵, ⌘1–⌘9, click | Copy the focused, numbered or clicked result and close (⌘1–⌘9: the tiles in order, row by row; hold ⌘ to see their numbers) |
 | Arrow keys | Move the focus through the grid |
 | ⌘K | Actions for the selected result: Copy, Copy Link (⇧⌘C), Copy Markdown (⌥⌘C), Add to Favorites (⌘S), More Like This (⌘M), a sticker's Groups (check one to file it there, or New Group…), Show in Finder (⇧⌘R), Open on GIPHY (⌘O), Delete Sticker / Image / GIF (⌘⌫) |
-| ⌘P, or the source button | Where results come from, by kind: All; GIFs, Stickers, Memes (the classic ones); Favorites, My Stickers, My Memes (found on your Mac), My Emoji (when this Mac can make emoji). GIFs and Stickers come from GIPHY, or KLIPY when only it has a key; with both keys, menu-bar icon → **GIFs From** picks one |
-| Typing | Search by words: text in images, labels, file names, sources, friends' names. Filter words: `mine`, `gif`, `sticker`, a friend's name. GIPHY's GIFs and the classic memes follow the words too ("sad", "guy looking back") |
+| ⌘P, or the source button | Where results come from, by kind: All; GIFs, Stickers, Memes (the classic ones, and KLIPY's); Favorites, My Stickers, My Memes (found on your Mac), My Emoji (when this Mac can make emoji). GIFs and Stickers come from KLIPY, or GIPHY when only it has a key; with both keys, menu-bar icon → **GIFs From** picks one |
+| Typing | Search by words: text in images, labels, file names, sources, friends' names. Filter words: `mine`, `gif`, `sticker`, a friend's name. The web's GIFs and memes follow the words too ("sad", "guy looking back") |
 | ⌘V or drop an image on the panel | Search with that image. It is not saved unless you click **Keep it** |
 | Tab / Shift-Tab | The next / previous source in the menu (the panel opens on All) |
-| ⌘S, or ☆ on a tile you point at | Add one of your things to Favorites (again takes it out). GIPHY's GIFs and the classic memes can't be kept |
+| ⌘S, or ☆ on a tile you point at | Add one of your things to Favorites (again takes it out). The web's GIFs, stickers and memes can't be kept |
 | My Stickers' chips | **All** (a row per group, then Ungrouped, each with See all ›), one group, **Ungrouped**, or **+** for a new group. Name groups of stickers (Reactions, Work, Sam & Jo…); a sticker can be in several. Right-click a group for Rename… or Delete Group (its stickers stay; Undo). Over All, MemeMe suggests groups it can see (a friend's stickers, clips read as the same mood, cuts from the same app): **Make Group** or **Not Now**. Search in My Stickers and **Save as Group** keeps the search as a group that fills itself |
 | ⌘⌫ (search field empty), or right-click a sticker → Delete Sticker… | Delete one of your stickers from My Stickers, file and all (it asks first) |
 | ⌘⌫ (search field empty), or right-click a picture or GIF of yours → Delete Image… / Delete GIF… | Remove it from MemeMe and move its file to the Trash (it asks first) |
@@ -119,9 +119,9 @@ score = prob_sim(emotion(your face), emotion(meme))   emotion of the meme's larg
 
 `prob_sim` is 1 − total variation distance. The model is HSEmotion EfficientNet-B0 (8 emotions), converted to Core ML at build time (half precision, about 8 MB in the app); [LICENSES.md](LICENSES.md) has its terms, and its weights are research-only. Faces are found with Apple Vision.
 
-- **Every frame** runs Vision's face landmarks (they drive the hold) plus the emotion model on the face crop. Its top class gives the word beside the notch (surprise "shocked", happiness "happy", anger "angry", sadness "sad", disgust "disgusted", fear "scared", neutral and contempt "unimpressed"). It is also the word GIPHY is searched for.
+- **Every frame** runs Vision's face landmarks (they drive the hold) plus the emotion model on the face crop. Its top class gives the word beside the notch (surprise "shocked", happiness "happy", anger "angry", sadness "sad", disgust "disgusted", fear "scared", neutral and contempt "unimpressed"). It is also the word the web is searched for.
 - **When a face is held**, the reading the camera already made is the query: your memes and the classic memes are ranked by the score above at once, with no extra model pass. The classic memes keep their paging: the same word again shows the next ten of the new face's order.
-- **The rules still decide** when a pose (with or without a word of its own) is clear: the face-geometry ranker ranks it. Face details (tongue out, wink, raised eyebrow, duck face, smirk, eye roll) are ranked by the emotion model, but their word ("smirk", "tongue out") shows in the field and is searched on GIPHY. Routing the details the model can't represent (tongue out, wink, duck face, eye roll, when held for 0.3 s) is one constant away (`EmotionRouting.routedCues`); on the benchmark it cost match@5, so it is off.
+- **The rules still decide** when a pose (with or without a word of its own) is clear: the face-geometry ranker ranks it. Face details (tongue out, wink, raised eyebrow, duck face, smirk, eye roll) are ranked by the emotion model, but their word ("smirk", "tongue out") shows in the field and is searched on the web. Routing the details the model can't represent (tongue out, wink, duck face, eye roll, when held for 0.3 s) is one constant away (`EmotionRouting.routedCues`); on the benchmark it cost match@5, so it is off.
 - **The index** (`~/Library/Application Support/MemeMe/emotion-index.json`) has one entry per meme, sticker and classic meme: whether a face was found and the 8 emotion probabilities. It is built in the background whenever memes are added (folders, Keep it, friend stickers, Clip me, screen cuts, made emoji) or Imgflip's list changes. Until a new item is indexed, it is ranked after the indexed ones by the classic ranker. The CLIP index of earlier versions (`hybrid-index.json`) is deleted at launch.
 - **Checking it.** Every push runs the model's parity with the benchmark's Python reference on 20 of its images (HSEmotion within 0.02). **Actions → Emotion benchmark → Run workflow** (or a commit message containing `[full-benchmark]`) runs all 434 images: the same bound, expression match@5 within 1 point of the Python reference, the classic ranker and each routing rule.
 - **Switching back.** `defaults write com.mememe.app MatchingModel classic` (or `emotion`), then relaunch, sets `matchingModel` in settings.json. A build without the model also uses the classic ranker.
@@ -133,38 +133,38 @@ score = prob_sim(emotion(your face), emotion(meme))   emotion of the meme's larg
 - **Screen Recording.** Asked for the first time you cut a sticker from the screen (⌥S). The screenshot is taken only then, read on your Mac, never written to disk or sent, and gone when the cut closes; only the sticker you save is kept, in `~/Library/Application Support/MemeMe/Stickers`.
 - **No Accessibility access, ever.** MemeMe only writes to the clipboard. You paste.
 - **Network.** Only with Web Discover on:
-  - **GIPHY** (with a key set): the one mood word for your face (for example "shocked reaction" or "tongue out") goes to GIPHY, sometimes a moment before you finish making the face. For a pose with no word of its own, 1–3 words naming it go instead (for example "flexing" or "rock on"), made on your Mac by MemeMe's own rules or by Apple's on-device model; the description of your arms, hands and face that the model reads never leaves your Mac, and neither does any frame. When the panel opens, before a face or words, MemeMe asks GIPHY for what's trending, which sends nothing about you. What you type in the search field goes too, once you pause typing, without filter words (`mine`, `gif`, `sticker`) or the names of your people. GIPHY's results show together, in GIPHY's order, and are kept in memory for 10 minutes. Their images load from GIPHY with ordinary web caching; a GIF you copy or drag is downloaded to a temporary file that is deleted within the hour. Nothing from GIPHY goes into your library.
-  - **KLIPY** (with a key set): while the **GIFs** or **Stickers** source shows with KLIPY as their service (**GIFs From**), the same words GIPHY gets (the mood word, a pose's 1–3 words, or your typed words) go to KLIPY, or a request for what's trending. Each request also carries a random ID KLIPY asks for, made new each time MemeMe starts, so it names no one and doesn't link one launch to the next. Results are handled like GIPHY's: in KLIPY's order, in memory for 10 minutes, copies deleted within the hour, never in your library.
+  - **KLIPY or GIPHY** (with a key set; which one is under **GIFs From**, KLIPY unless you pick): the one mood word for your face (for example "shocked reaction" or "tongue out") goes to the service, sometimes a moment before you finish making the face. For a pose with no word of its own, 1–3 words naming it go instead (for example "flexing" or "rock on"), made on your Mac by MemeMe's own rules or by Apple's on-device model; the description of your arms, hands and face that the model reads never leaves your Mac, and neither does any frame. When the panel opens, before a face or words, MemeMe asks for what's trending, which sends nothing about you. What you type in the search field goes too, once you pause typing, without filter words (`mine`, `gif`, `sticker`) or the names of your people. GIPHY is asked only while its GIFs or Stickers source shows. Results show in the service's order and aren't cached; their images are kept in memory only, while MemeMe runs; one you copy or drag is downloaded to a temporary file that is deleted within the hour. Nothing from either goes into your library.
+  - **KLIPY's memes** (with a KLIPY key) are searched for the same words, in All and Memes, whichever service GIFs come from. Each KLIPY request also carries a random ID KLIPY asks for, made new each time MemeMe starts, so it names no one and doesn't link one launch to the next.
   - **Imgflip** (no key): once a day MemeMe fetches Imgflip's public list of popular meme templates (the request carries nothing about you) and keeps it in `~/Library/Caches/MemeMe/Templates`. Which templates fit your face, your pose or your words is worked out on your Mac, so none of them is sent to Imgflip; the images of the templates picked then load from Imgflip (with ordinary web caching), so Imgflip sees which ones were shown; one you copy or drag goes to a temporary file deleted within the hour.
 - **Update checks.** Release builds fetch `latest.json` from GitHub Releases every 6 hours. The request carries nothing about you or your library. The new DMG is downloaded only after you click **Update**.
 - **Friend stickers.** Grouping stickers by person is opt-in. Face matching compares a sticker's face only with stickers you made, and the data never leaves your Mac.
 - **Where data lives.** `~/Library/Application Support/MemeMe` (index, settings, kept images, stickers) and `~/Library/Caches/MemeMe`. Delete both to start over.
 - **Signatures.** macOS ties the camera and folder permissions to the app's signature. Releases are signed with a Developer ID, so permissions carry over to new versions. An ad-hoc build (local builds, CI test builds, releases from before Developer ID signing) has a different signature every time, so macOS may ask again.
 
-## GIPHY API key
+## KLIPY API key
 
-Web Discover adds classic memes (Distracted Boyfriend, Drake, Surprised Pikachu…) from Imgflip's list of popular templates, and GIPHY reaction GIFs and stickers for the face you make (or the words you type; GIPHY's trending before either), to All and their own sources, credited "Powered by" with GIPHY's logo. It is on by default. The classic memes need no key; GIPHY's GIFs need an API key, and the menu item then reads **Web Discover (GIPHY): No API Key** (it still turns Web Discover, classic memes included, on and off).
+Web Discover adds classic memes (Distracted Boyfriend, Drake, Surprised Pikachu…) from Imgflip's list of popular templates, and KLIPY's GIFs, stickers and memes for the face you make (or the words you type; what's trending before either). It is on by default. The classic memes need no key; KLIPY needs one, and without it the menu item reads **Web Discover (KLIPY): No API Key** (it still turns Web Discover, classic memes included, on and off).
 
-1. Create an app at [developers.giphy.com](https://developers.giphy.com) (choose **API**) and copy its API key. A new key is a beta key: 100 calls per hour. MemeMe stays under 90 per rolling hour on each Mac and reuses a mood's results for 10 minutes, but GIPHY counts calls per key, so every copy of a release shares the built-in key's limit. That's fine for you and a few friends; before sharing MemeMe widely, use **Upgrade to Production** on the key in GIPHY's dashboard.
+1. Create an app in KLIPY's Partner Panel ([klipy.com](https://klipy.com)) and copy its API key. A test key allows 100 calls per hour, shared by every copy of a build that carries it, and each search in All makes two (GIFs and memes): **ask for a production key in the Partner Panel before sharing a build.** MemeMe itself stays under 90 searches of each kind per rolling hour on each Mac.
 2. Choose one way to provide it:
-   - **Build time:** `GIPHY_API_KEY=your-key ./scripts/build-app.sh` writes it into the bundle's Info.plist (`GiphyAPIKey`).
-   - **CI:** add a repository secret named `GIPHY_API_KEY` (Settings → Secrets and variables → Actions). The workflow passes it to the build script. Release runs fail without it; other builds without the secret, such as pull requests from forks, get an empty key.
-   - **At run time:** menu-bar icon → **Set GIPHY API Key…**. This overrides the built-in key; leave it empty to go back to the built-in one.
+   - **Build time:** `KLIPY_API_KEY=your-key ./scripts/build-app.sh` writes it into the bundle's Info.plist (`KlipyAPIKey`).
+   - **CI:** add a repository secret named `KLIPY_API_KEY` (Settings → Secrets and variables → Actions).
+   - **At run time:** menu-bar icon → **Set KLIPY API Key…**. This overrides the built-in key; leave it empty to go back to the built-in one.
 
-GIPHY's attribution is built in: "Powered by" with GIPHY's logo shows under the tiles while GIPHY's GIFs do (`Resources/GIPHY/GIPHYLogo.png`, white lettering on transparent; `scripts/build-app.sh` copies it into the app).
+[KLIPY's terms](https://klipy.com/support/api-terms) forbid combining its results with other sources' without its written consent, and caching them. So in All and Memes they sit in rows of their own, under "From KLIPY" and its credit, and nothing but the pictures on screen is kept (in memory). Whether separate rows in one grid are enough is KLIPY's call: ask them before relying on it. The search field says "Search KLIPY", as they require.
 
-MemeMe follows GIPHY's integration rules: results in their own row, in GIPHY's order, unfiltered, never mixed with your memes and never stored.
+The credit shows "KLIPY" as a word; add KLIPY's logo as `Resources/KLIPY/KLIPYLogo.png` and `scripts/build-app.sh` copies it in and shows it instead.
 
 Turn Web Discover off from the menu to keep MemeMe offline, apart from the update check.
 
-## KLIPY API key
+## GIPHY API key
 
-KLIPY's GIFs and stickers show in the **GIFs** and **Stickers** sources in place of GIPHY's: when only KLIPY has a key, or when menu-bar icon → **GIFs From → KLIPY** is picked (the choice shows once both have a key). They follow the same face, pose or typed words as GIPHY's GIFs (KLIPY's trending before either), credited "Powered by KLIPY". They need their own key; the GIPHY key isn't needed for them.
+GIPHY can stand in for KLIPY in the **GIFs** and **Stickers** sources: when only it has a key, or when menu-bar icon → **GIFs From → GIPHY** is picked. Its results show there only, by themselves, in GIPHY's order, unfiltered and never cached: [GIPHY's rules](https://developers.giphy.com/docs/api/) keep them out of a grid with anything else, so never in All.
 
-1. Create an app in KLIPY's Partner Panel ([klipy.com](https://klipy.com)) and copy its API key. Test keys are rate-limited; MemeMe stays under 90 KLIPY searches per rolling hour on each Mac.
-2. Provide it like GIPHY's: `KLIPY_API_KEY=your-key ./scripts/build-app.sh` (Info.plist `KlipyAPIKey`), a repository secret named `KLIPY_API_KEY` for CI, or menu-bar icon → **Set KLIPY API Key…** at run time.
+1. Create an app at [developers.giphy.com](https://developers.giphy.com) (choose **API**) and copy its API key. A new key is a beta key: 100 calls per hour, shared by every copy of a release. Use **Upgrade to Production** on the key in GIPHY's dashboard before sharing MemeMe widely.
+2. Provide it like KLIPY's: `GIPHY_API_KEY` for `scripts/build-app.sh` (Info.plist `GiphyAPIKey`) or as a repository secret, or menu-bar icon → **Set GIPHY API Key…**. Release runs fail without the secret; other builds without it, such as pull requests from forks, get an empty key.
 
-The credit shows "KLIPY" as a word; add KLIPY's logo as `Resources/KLIPY/KLIPYLogo.png` and `scripts/build-app.sh` copies it in and shows it instead.
+"Powered by" with GIPHY's logo shows beside the grid's title while its GIFs do (`Resources/GIPHY/GIPHYLogo.png`, copied in by `scripts/build-app.sh`).
 
 ## Project layout
 
@@ -177,10 +177,10 @@ Sources/MemeMeCore/           Foundation-only logic, also builds on Linux
   FeatureWeights, Ranker        scoring for face, text, image, more-like and recent searches (the classic ranker)
   EmotionMatcher, EmotionIndex, the emotion matcher: score, routing, index file; PIL-exact preprocessing
   RGBImage
-  EarlyMoodTrigger, TileRows     when a held face's mood is clear (early GIPHY search); keyboard focus across the grid
+  EarlyMoodTrigger, TileRows     when a held face's mood is clear (early web search); keyboard focus across the grid
   MascotFace, FaceWarmUp        the mascot's face (copied from yours, or a mood's); the welcome window's three faces to hold
   PickerSource                  the sources (All, GIFs, Stickers, Memes, My Stickers, …), the menu's list, the GIF service, All's first row
-  Mood, MemeTemplateCatalog     face → mood word for GIPHY; the classic memes for a mood, words or a described pose
+  Mood, MemeTemplateCatalog     face → mood word for the web; the classic memes for a mood, words or a described pose
   PoseDescription               a pose with no word of its own in words: facts for the on-device model, a phrase by rule
   Classifier, LibraryItem,      library model, meme/maybe/skipped sorting, JSON store
   LibraryStore, RecentStore,
@@ -192,7 +192,7 @@ Sources/MemeMeApp/            the macOS app (AppKit + SwiftUI)
   Camera/                       AVFoundation capture and the mirrored preview
   Vision/                       face landmarks → features, image analysis, thumbnails, naming poses with Apple's on-device model (PoseNamer), the emotion model (EmotionModel)
   Library/                      folder watching and indexing; EmotionIndexer keeps the emotion index
-  Web/                          GIPHY search and media for GIPHY's GIFs and stickers
+  Web/                          KLIPY and GIPHY search and media; Imgflip's classic memes
   Stickers/                     subject lifting into die-cut stickers, friend grouping
   System/                       clipboard, Low Power / network conditions
   Welcome/                      the first-launch window: its steps, the orange stage, the warm-up
@@ -224,6 +224,5 @@ docs/                         DESIGN.md (product spec) and ARCHITECTURE.md (code
 - **Friend grouping is not face recognition.** It compares Vision's generic image feature prints of face crops. That is not an identity model, so the thresholds are conservative, and MemeMe asks ("Jordan?") when it is unsure.
 - **Expressions are approximate.** Features come from Vision's 2D face landmarks; strong lighting, glasses or a turned head make them noisier. Moods are a coarse set of words. A tongue is found by its color under the lips, so gray or colored light (or lipstick close to it) can hide it.
 - **Pose names are read from words, not the picture.** Apple's on-device model names a pose from a description of your arms, hands and face, and only on macOS 26 with Apple Intelligence on (an Apple silicon Mac); elsewhere MemeMe's own rules name it, and a pose they don't know is "strike a pose". Showing the model the picture needs the macOS 27 SDK, a possible follow-up once CI has Xcode 27.
-- **KLIPY is not wired up yet.** The provider protocol is ready, but its API shape is unverified, so GIPHY is the only web source.
 - **The shortcut is fixed to ⌥M in v1.** If another app already holds it, the first-run card says so.
 - **Out of scope for v1:** auto-paste, a full library window, Photos library access, importing Messages history.

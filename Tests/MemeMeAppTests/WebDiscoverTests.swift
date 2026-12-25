@@ -151,7 +151,7 @@ final class WebDiscoverTests: XCTestCase {
     }
 
     @MainActor
-    func testResultsKeepGIPHYsOrderAndAreReusedFromMemory() async throws {
+    func testResultsKeepGIPHYsOrderAndAreHandedOverFromAnEarlySearch() async throws {
         let sandbox = try TestSandbox()
         defer { sandbox.remove() }
         let (web, _) = try makeWeb(in: sandbox)
@@ -166,12 +166,12 @@ final class WebDiscoverTests: XCTestCase {
 
         let again = await web.gifs(for: .shocked)
         XCTAssertEqual(again?.map(\.id), ids(7))
-        XCTAssertEqual(WebStubURLProtocol.searchCount, 1, "results from the last 10 minutes are reused")
-        XCTAssertEqual(WebDiscover.resultLifetime, 600)
+        XCTAssertEqual(WebStubURLProtocol.searchCount, 1, "results that just came in are handed over")
+        XCTAssertLessThanOrEqual(WebDiscover.resultLifetime, 30, "and not cached: GIPHY's and KLIPY's terms")
     }
 
     @MainActor
-    func testASearchAsksForFourRowsAndTheRowPagesThroughThem() async throws {
+    func testASearchAsksFor24Results() async throws {
         let sandbox = try TestSandbox()
         defer { sandbox.remove() }
         let (web, _) = try makeWeb(in: sandbox)
@@ -185,22 +185,6 @@ final class WebDiscoverTests: XCTestCase {
         XCTAssertEqual(query.first { $0.name == "limit" }?.value, "24")
         XCTAssertEqual(query.first { $0.name == "q" }?.value, "tongue out")
         XCTAssertEqual(WebStubURLProtocol.searchCount, 1)
-
-        // Six at a time, wrapping around to the first six after the fourth page.
-        XCTAssertEqual(WebDiscover.page(0, of: gifs, size: 6).map(\.id), Array(ids(24)[0..<6]))
-        XCTAssertEqual(WebDiscover.page(1, of: gifs, size: 6).map(\.id), Array(ids(24)[6..<12]))
-        XCTAssertEqual(WebDiscover.page(3, of: gifs, size: 6).map(\.id), Array(ids(24)[18..<24]))
-        XCTAssertEqual(WebDiscover.page(4, of: gifs, size: 6).map(\.id), Array(ids(24)[0..<6]))
-        XCTAssertEqual(WebDiscover.page(-1, of: gifs, size: 6).map(\.id), Array(ids(24)[0..<6]))
-        // Ten results: the second page runs on into the first.
-        let ten = Array(gifs.prefix(10))
-        XCTAssertEqual(WebDiscover.page(1, of: ten, size: 6).map(\.id), ["gif6", "gif7", "gif8", "gif9", "gif0", "gif1"])
-        XCTAssertEqual(WebDiscover.page(2, of: ten, size: 6).map(\.id), ["gif2", "gif3", "gif4", "gif5", "gif6", "gif7"])
-        // Six or fewer: every page is all of them.
-        let four = Array(gifs.prefix(4))
-        XCTAssertEqual(WebDiscover.page(1, of: four, size: 6).map(\.id), ids(4))
-        XCTAssertEqual(WebDiscover.page(5, of: [], size: 6), [])
-        XCTAssertEqual(WebStubURLProtocol.searchCount, 1, "turning pages searches nothing")
     }
 
     @MainActor
@@ -241,10 +225,10 @@ final class WebDiscoverTests: XCTestCase {
             let preview = await web.preview(for: gif)
             XCTAssertNotNil(preview)
         }
-        // Only the search times and the (empty) folder for copies; HTTP/ is URLSession's own cache.
+        // Only the search times and the (empty) folder for copies; images stay in memory.
         let rateFile = webRoot(in: sandbox).appendingPathComponent("rate.json")
         _ = await waitUntil(timeout: WebDiscoverTests.budget) { FileManager.default.fileExists(atPath: rateFile.path) }
-        let names = visibleFileNames(in: webRoot(in: sandbox)).filter { $0 != "HTTP" }
+        let names = visibleFileNames(in: webRoot(in: sandbox))
         XCTAssertEqual(names, ["files", "rate.json"])
         XCTAssertEqual(visibleFileNames(in: webRoot(in: sandbox).appendingPathComponent("files")), [])
     }
@@ -368,6 +352,8 @@ final class WebDiscoverTests: XCTestCase {
         let oldManifest = root.appendingPathComponent("shocked.json")
         let oldStill = files.appendingPathComponent("abc-still.gif")
         let recentCopy = files.appendingPathComponent("def-full.gif")
+        let oldImages = root.appendingPathComponent("HTTP", isDirectory: true)
+        try FileManager.default.createDirectory(at: oldImages, withIntermediateDirectories: true)
         for url in [oldManifest, oldStill, recentCopy] {
             try Data("x".utf8).write(to: url)
         }
@@ -379,6 +365,7 @@ final class WebDiscoverTests: XCTestCase {
         web.pruneCache()
         let pruned = await waitUntil(timeout: WebDiscoverTests.budget) {
             !FileManager.default.fileExists(atPath: oldManifest.path) && !FileManager.default.fileExists(atPath: oldStill.path)
+                && !FileManager.default.fileExists(atPath: oldImages.path)
         }
         XCTAssertTrue(pruned)
         XCTAssertTrue(FileManager.default.fileExists(atPath: recentCopy.path), "a copy made within the hour stays")

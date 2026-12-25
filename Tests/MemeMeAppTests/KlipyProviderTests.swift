@@ -89,6 +89,33 @@ final class KlipyProviderTests: XCTestCase {
         XCTAssertEqual(stickers.first?.title, "Shocked Face")
     }
 
+    func testAMemeIsAStillPicture() async throws {
+        GiphyStubURLProtocol.respond(status: 200, json: #"""
+        {"result": true, "data": {"data": [{"id": 7, "title": "", "type": "static-meme", "file": {
+          "hd": {"png": {"url": "https://static.klipy.com/7/hd.png", "width": 800, "height": 600},
+                 "webp": {"url": "https://static.klipy.com/7/hd.webp", "width": 800, "height": 600}},
+          "md": {"png": {"url": "https://static.klipy.com/7/md.png"}, "webp": {"url": "https://static.klipy.com/7/md.webp"}},
+          "sm": {"webp": {"url": "https://static.klipy.com/7/sm.webp"}}}}]}}
+        """#)
+        let session = makeSession()
+        defer { session.invalidateAndCancel() }
+
+        let memes = try await KlipyProvider(apiKey: "test-key", kind: .memes, session: session).search("sad", limit: 24)
+        XCTAssertEqual(GiphyStubURLProtocol.recordedRequests().last?.url?.path, "/api/v1/test-key/static-memes/search")
+        let meme = try XCTUnwrap(memes.first)
+        XCTAssertEqual(meme.title, "Meme")
+        XCTAssertEqual(meme.stillURL, URL(string: "https://static.klipy.com/7/md.webp"))
+        XCTAssertEqual(meme.fullURL, URL(string: "https://static.klipy.com/7/hd.png"), "a PNG is copied")
+        XCTAssertNil(meme.previewURL)
+        XCTAssertEqual(meme.width, 800)
+    }
+
+    func testMemesAreSearchedByTheFeelingAlone() {
+        XCTAssertEqual(WebQuery.mood(.shocked).searchTerms(for: .gifs), Mood.shocked.searchQuery)
+        XCTAssertEqual(WebQuery.mood(.shocked).searchTerms(for: .memes), Mood.shocked.label)
+        XCTAssertEqual(WebQuery.words("guy looking back").searchTerms(for: .memes), "guy looking back")
+    }
+
     func testAnEmptyQueryAsksNothing() async throws {
         GiphyStubURLProtocol.respond(status: 200, json: KlipyProviderTests.searchPayload)
         let session = makeSession()

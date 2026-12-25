@@ -16,7 +16,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var webDiscoverEnabled: Bool = true
     public var giphyAPIKey: String? = nil               // overrides Info.plist GiphyAPIKey
     public var klipyAPIKey: String? = nil               // overrides Info.plist KlipyAPIKey
-    /// Where the GIFs and Stickers sources come from (menu-bar icon → GIFs From); nil = GIPHY, or KLIPY when only it
+    /// Where the GIFs and Stickers sources come from (menu-bar icon → GIFs From); nil = KLIPY, or GIPHY when only it
     /// has a key (`GIFService.resolved`).
     public var gifService: GIFService? = nil
     public var hasCompletedFirstRun: Bool = false

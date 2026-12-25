@@ -32,8 +32,8 @@ struct PickerGrid: View {
             if model.source == .myStickers {
                 StickerGroupBar(model: model)
             }
-            // A row per group carries its own title.
-            if layout.sections.isEmpty {
+            // My Stickers' rows per group carry their own titles.
+            if !layout.title.isEmpty {
                 header(layout)
             }
             // The Emoji section's options for the words typed, over your emoji until one is kept.
@@ -123,11 +123,10 @@ struct PickerGrid: View {
                 .buttonStyle(PanelLinkButtonStyle(fontSize: 11))
                 .help("Collect the memes in Downloads, Desktop and your screenshots")
             }
-            if layout.showsGiphy {
-                PoweredByGiphyMark()
-            }
-            if layout.showsKlipy {
-                PoweredByKlipyMark()
+            // A section of the web's carries its own credit.
+            if layout.sections.isEmpty {
+                if layout.showsGiphy { PoweredByGiphyMark() }
+                if layout.showsKlipy { PoweredByKlipyMark() }
             }
         }
         .padding(.horizontal, gutter)
@@ -149,7 +148,7 @@ struct PickerGrid: View {
     private func grid(_ layout: PickerLayout, size: CGFloat) -> some View {
         let columns = layout.columns
         let filledRows = layout.rows.counts.count
-        // While more is on its way, placeholders finish the last row and add one more.
+        // While more is on its way, placeholders finish the last row (the loading section's, if any) and add one more.
         let rowCount = layout.isLoading ? filledRows + 1 : filledRows
         // While ⌘ is held: the slots ⌘1–⌘9 pick, in order.
         let numbered = model.showsTileNumbers ? (0..<9).compactMap { layout.slot(ofTile: $0) } : []
@@ -202,7 +201,7 @@ struct PickerGrid: View {
         }
     }
 
-    /// Over a group's row in My Stickers: its name, how many it has, and See all ›.
+    /// Over a section: a group's name in My Stickers, how many it has, and See all ›; or "From KLIPY" and its credit.
     private func sectionHeader(_ section: PickerSection) -> some View {
         HStack(spacing: 6) {
             Text(verbatim: section.title)
@@ -210,21 +209,30 @@ struct PickerGrid: View {
                 .foregroundColor(Theme.softTitle)
                 .lineLimit(1)
                 .accessibilityAddTraits(.isHeader)
-            Text(verbatim: "\(section.total)")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundColor(Theme.mutedText)
-            Spacer(minLength: 8)
-            Button {
-                model.selectGroupFilter(section.filter)
-            } label: {
-                HStack(spacing: 3) {
-                    Text("See all")
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 9, weight: .semibold))
-                }
+            if section.filter != nil {
+                Text(verbatim: "\(section.total)")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(Theme.mutedText)
             }
-            .buttonStyle(PanelLinkButtonStyle(fontSize: 12, color: Theme.softTitle))
-            .accessibilityLabel(Text(verbatim: "See all in \(section.title)"))
+            Spacer(minLength: 8)
+            if let filter = section.filter {
+                Button {
+                    model.selectGroupFilter(filter)
+                } label: {
+                    HStack(spacing: 3) {
+                        Text("See all")
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 9, weight: .semibold))
+                    }
+                }
+                .buttonStyle(PanelLinkButtonStyle(fontSize: 12, color: Theme.softTitle))
+                .accessibilityLabel(Text(verbatim: "See all in \(section.title)"))
+            }
+            switch section.service {
+            case .giphy?: PoweredByGiphyMark()
+            case .klipy?: PoweredByKlipyMark()
+            case nil: EmptyView()
+            }
         }
         .frame(height: 20)
     }
@@ -297,7 +305,7 @@ struct PickerGrid: View {
                 .accessibilityAction {
                     model.commit(index: slot)
                 }
-        } else if layout.isLoading {
+        } else if layout.isLoading, slot / max(1, layout.columns) >= (layout.sections.last?.firstRow ?? 0) {
             VStack(alignment: .leading, spacing: titleSpacing) {
                 RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous)
                     .fill(Theme.tileBackground)
@@ -664,12 +672,9 @@ struct PickerTile: View {
         case let .meme(item):
             OwnTileContent(item: item, isFocused: isFocused, size: size)
                 .id(item.fileURL)
-        case let .gif(gif):
-            GiphyTileContent(gif: gif, isFocused: isFocused, web: model.web, size: size, isSticker: false)
-                .id(gif.stillURL)
         case let .feed(gif, feed):
-            GiphyTileContent(gif: gif, isFocused: isFocused, web: model.discover(for: feed), size: size,
-                             isSticker: feed.isSticker)
+            WebTileContent(gif: gif, isFocused: isFocused, web: model.discover(for: feed), size: size,
+                             isWhole: feed.kind != .gifs)
                 .id(gif.stillURL)
         case let .template(template):
             TemplateTileContent(template: template, templates: model.templates, size: size)
@@ -775,7 +780,6 @@ struct PickerTile: View {
             case .pack: source = "From a pack"
             case .web: source = item.attribution ?? "Via GIPHY"
             }
-        case .gif: source = "From GIPHY"
         case let .feed(_, feed): source = "From \(feed.service.name)"
         case .template: source = "Classic meme from Imgflip"
         }
@@ -796,12 +800,14 @@ struct PickerTile: View {
             let format = item.isAnimated ? ", GIF" : ""
             let saved = isSaved ? ", favorite" : ""
             return "\(item.displayName), \(source)\(format)\(saved). \(action)"
-        case let .gif(gif):
-            let creator = gif.creator.map { " by \($0)" } ?? ""
-            return "\(gif.title), GIF\(creator) from GIPHY. \(action)"
         case let .feed(gif, feed):
             let creator = gif.creator.map { " by \($0)" } ?? ""
-            let noun = feed.isSticker ? "sticker" : "GIF"
+            let noun: String
+            switch feed.kind {
+            case .gifs: noun = "GIF"
+            case .stickers: noun = "sticker"
+            case .memes: noun = "meme"
+            }
             return "\(gif.title), \(noun)\(creator) from \(feed.service.name). \(action)"
         case let .template(template):
             return "\(template.name), classic meme from Imgflip. \(action)"
@@ -820,8 +826,12 @@ struct TypeBadge: View {
             switch pick {
             case let .meme(item):
                 if item.isSticker { self = .sticker } else { self = item.isAnimated ? .gif : .picture }
-            case .gif: self = .gif
-            case let .feed(_, feed): self = feed.isSticker ? .sticker : .gif
+            case let .feed(_, feed):
+                switch feed.kind {
+                case .gifs: self = .gif
+                case .stickers: self = .sticker
+                case .memes: self = .meme
+                }
             case .template: self = .meme
             }
         }
@@ -970,12 +980,13 @@ private struct OwnTileContent: View {
 }
 
 /// A GIF or sticker from GIPHY: its small still, playing its preview while focused. A sticker shows whole.
-private struct GiphyTileContent: View {
+private struct WebTileContent: View {
     let gif: WebGIF
     let isFocused: Bool
     let web: WebDiscover
     let size: CGFloat
-    let isSticker: Bool
+    /// Stickers and memes show whole; a GIF fills its tile.
+    let isWhole: Bool
 
     @State private var still: NSImage? = nil
     @State private var animation: NSImage? = nil
@@ -984,12 +995,12 @@ private struct GiphyTileContent: View {
         let image = still ?? web.cachedStill(for: gif)
         ZStack {
             if let image {
-                if isSticker {
+                if isWhole {
                     Image(nsImage: image)
                         .resizable()
                         .interpolation(.high)
                         .aspectRatio(contentMode: .fit)
-                        .padding(8)
+                        .padding(web.kind == .stickers ? 8 : 0)
                 } else {
                     Image(nsImage: image)
                         .resizable()
@@ -999,7 +1010,7 @@ private struct GiphyTileContent: View {
             if isFocused, let animation {
                 // Display-only, so the tile keeps its tap and drag gestures.
                 AnimatedImageView(image: animation)
-                    .padding(isSticker ? 8 : 0)
+                    .padding(isWhole ? 8 : 0)
                     .allowsHitTesting(false)
             }
         }

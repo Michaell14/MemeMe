@@ -1,14 +1,14 @@
 import Foundation
 
 /// KLIPY search: `GET https://api.klipy.com/api/v1/{key}/gifs/search?q=&per_page=&page=1&customer_id=&content_filter=`,
-/// or `/stickers/search` for KLIPY's stickers. `trending` asks `/gifs/trending` (or `/stickers/trending`) the same way,
+/// or `/stickers/search` for KLIPY's stickers and `/static-memes/search` for its memes (PNG and WebP, no GIF). `trending` asks `/gifs/trending` (or `/stickers/trending`) the same way,
 /// without a query. The key goes in the path, not the query.
 ///
 /// Results are `data.data[]`, each with `file.{hd,md,sm,xs}.{gif,webp,jpg,png,mp4}` renditions of `url`, `width` and
 /// `height`. Ads (`type: "ad"`) are skipped; none are asked for.
 struct KlipyProvider: GIFProvider {
     private let apiKey: String
-    private let kind: WebKind
+    let kind: WebKind
     private let contentFilter: String
     private let session: URLSession
 
@@ -108,17 +108,28 @@ struct KlipyProvider: GIFProvider {
         guard !id.isEmpty else { return nil }
 
         let hd = entry.file["hd"], md = entry.file["md"], sm = entry.file["sm"], xs = entry.file["xs"]
-        // A sticker's still keeps its transparency (no JPEG); a GIF's is the small JPEG.
-        let stillFormats = kind == .stickers ? ["png", "webp", "gif"] : ["jpg", "webp", "gif"]
-        let still = KlipyProvider.first(in: [sm, xs, md], formats: stillFormats)
-        let full = KlipyProvider.first(in: [md, hd, sm], formats: ["gif"])
+        // A sticker's still keeps its transparency (no JPEG); a GIF's is the small JPEG. A meme is a still picture: its
+        // tile shows the words on it, so not the smallest, and the largest is copied.
+        let stillFormats: [String], stillSizes: [KlipySize?], full: KlipyRendition?, preview: KlipyRendition?
+        switch kind {
+        case .gifs, .stickers:
+            stillFormats = kind == .stickers ? ["png", "webp", "gif"] : ["jpg", "webp", "gif"]
+            stillSizes = [sm, xs, md]
+            full = KlipyProvider.first(in: [md, hd, sm], formats: ["gif"])
+            preview = KlipyProvider.first(in: [sm, xs], formats: ["gif"])
+        case .memes:
+            stillFormats = ["webp", "png", "jpg"]
+            stillSizes = [md, hd, sm]
+            full = KlipyProvider.first(in: [hd, md, sm], formats: ["png", "jpg", "webp"])
+            preview = nil
+        }
+        let still = KlipyProvider.first(in: stillSizes, formats: stillFormats)
         guard let stillURL = still?.url, let fullURL = full?.url else { return nil }
-        let preview = KlipyProvider.first(in: [sm, xs], formats: ["gif"])
 
         let title = entry.title.trimmingCharacters(in: .whitespacesAndNewlines)
         return WebGIF(
             id: id,
-            title: title.isEmpty ? (kind == .stickers ? "Sticker" : "GIF") : title,
+            title: title.isEmpty ? untitled : title,
             stillURL: stillURL,
             previewURL: preview?.url,
             fullURL: fullURL,
@@ -127,6 +138,14 @@ struct KlipyProvider: GIFProvider {
             pageURL: nil,
             provider: name
         )
+    }
+
+    private var untitled: String {
+        switch kind {
+        case .gifs: return "GIF"
+        case .stickers: return "Sticker"
+        case .memes: return "Meme"
+        }
     }
 
     /// The first rendition with an https URL: sizes in order, each size's formats in order.
