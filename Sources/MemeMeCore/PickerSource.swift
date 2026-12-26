@@ -1,11 +1,12 @@
 import Foundation
 
-/// Where the panel's results come from: the source menu beside the search field. All mixes everything and is what
-/// the panel opens on; the others show one place each: GIFs or stickers from the web (GIPHY's or KLIPY's, by the
-/// `GIFService` setting), the classic memes, your favorites, your stickers, what MemeMe found on this Mac, or the
-/// emoji you made. The menu lists `menu(gifService:showsEmoji:)`, not every case.
+/// Where the panel's results come from: the source menu beside the search field. All mixes your things and the classic
+/// memes and is what the panel opens on (KLIPY's and GIPHY's terms keep theirs out of it); the others show one place each: GIFs or stickers from the web (GIPHY's or KLIPY's, by the
+/// `GIFService` setting), KLIPY's memes, the classic memes, your favorites, your stickers, what MemeMe found on this Mac, or the
+/// emoji you made. The menu lists `menu(gifService:showsKlipyMemes:showsEmoji:)`, not every case.
 public enum PickerSource: String, CaseIterable, Sendable {
-    case all, favorites, onMyMac, myStickers, emoji, giphyGIFs, giphyStickers, klipyGIFs, klipyStickers, classicMemes
+    case all, favorites, onMyMac, myStickers, emoji, giphyGIFs, giphyStickers, klipyGIFs, klipyStickers
+    case klipyMemes, classicMemes
 
     /// The `source` of an emoji made with Image Playground (Make emoji): a sticker of yours, shown in Emoji too.
     public static let madeEmojiSource = "Made"
@@ -21,23 +22,26 @@ public enum PickerSource: String, CaseIterable, Sendable {
         case .emoji: return "My Emoji"
         case .giphyGIFs, .klipyGIFs: return "GIFs"
         case .giphyStickers, .klipyStickers: return "Stickers"
-        case .classicMemes: return "Memes"
+        case .klipyMemes: return "Memes"
+        case .classicMemes: return "Classic Memes"
         }
     }
 
-    /// The menu's groups, separated by a line: everything; the web's (GIFs, stickers, the classic memes); yours.
+    /// The menu's groups, separated by a line: everything; the web's (GIFs, stickers, memes); yours.
     public var group: Int {
         switch self {
         case .all: return 0
-        case .giphyGIFs, .giphyStickers, .klipyGIFs, .klipyStickers, .classicMemes: return 1
+        case .giphyGIFs, .giphyStickers, .klipyGIFs, .klipyStickers, .klipyMemes, .classicMemes: return 1
         case .favorites, .onMyMac, .myStickers, .emoji: return 2
         }
     }
 
-    /// The sources the menu lists, in order: All; GIFs, Stickers and Memes (GIFs and stickers from `gifService`);
-    /// Favorites, My Stickers, My Memes, and My Emoji when `showsEmoji`.
-    public static func menu(gifService: GIFService, showsEmoji: Bool) -> [PickerSource] {
-        var sources: [PickerSource] = [.all, .giphyGIFs, .giphyStickers, .classicMemes, .favorites, .myStickers, .onMyMac]
+    /// The sources the menu lists, in order: All; GIFs and Stickers (from `gifService`), Memes when `showsKlipyMemes`
+    /// (only KLIPY has them) and Classic Memes; Favorites, My Stickers, My Memes, and My Emoji when `showsEmoji`.
+    public static func menu(gifService: GIFService, showsKlipyMemes: Bool, showsEmoji: Bool) -> [PickerSource] {
+        var sources: [PickerSource] = [.all, .giphyGIFs, .giphyStickers]
+        if showsKlipyMemes { sources.append(.klipyMemes) }
+        sources += [.classicMemes, .favorites, .myStickers, .onMyMac]
         if showsEmoji { sources.append(.emoji) }
         return sources.map { $0.from(gifService) }
     }
@@ -70,7 +74,7 @@ public enum PickerSource: String, CaseIterable, Sendable {
         case .all, .favorites: return true
         case .onMyMac: return kind != .sticker
         case .myStickers, .emoji: return kind == .sticker
-        case .giphyGIFs, .giphyStickers, .klipyGIFs, .klipyStickers, .classicMemes: return false
+        case .giphyGIFs, .giphyStickers, .klipyGIFs, .klipyStickers, .klipyMemes, .classicMemes: return false
         }
     }
 
@@ -85,7 +89,7 @@ public enum PickerSource: String, CaseIterable, Sendable {
     public var showsOwn: Bool {
         switch self {
         case .all, .favorites, .onMyMac, .myStickers, .emoji: return true
-        case .giphyGIFs, .giphyStickers, .klipyGIFs, .klipyStickers, .classicMemes: return false
+        case .giphyGIFs, .giphyStickers, .klipyGIFs, .klipyStickers, .klipyMemes, .classicMemes: return false
         }
     }
 
@@ -93,7 +97,7 @@ public enum PickerSource: String, CaseIterable, Sendable {
     public var isGiphy: Bool { self == .giphyGIFs || self == .giphyStickers }
 
     /// One of KLIPY's: its glyph is KLIPY's letter.
-    public var isKlipy: Bool { self == .klipyGIFs || self == .klipyStickers }
+    public var isKlipy: Bool { self == .klipyGIFs || self == .klipyStickers || self == .klipyMemes }
 
     /// The letter a web service's source shows instead of a symbol: "G" for GIPHY's, "K" for KLIPY's.
     public var letter: String? {
@@ -102,8 +106,6 @@ public enum PickerSource: String, CaseIterable, Sendable {
         return nil
     }
 
-    public var showsGiphyGIFs: Bool { self == .all || self == .giphyGIFs }
-    public var showsGiphyStickers: Bool { self == .giphyStickers }
     public var showsTemplates: Bool { self == .all || self == .classicMemes }
 }
 
@@ -111,14 +113,12 @@ public enum PickerSource: String, CaseIterable, Sendable {
 public enum GIFService: String, Codable, CaseIterable, Sendable {
     case giphy, klipy
 
-    /// The service the GIFs and Stickers sources use: the one picked (`preferred`) while it has a key, else GIPHY
-    /// with a key, else KLIPY with a key, else GIPHY (whose sources then say to set a key).
+    /// The service the GIFs and Stickers sources use: the one picked (`preferred`) while it has a key, else KLIPY
+    /// with a key, else GIPHY with a key, else KLIPY (whose sources then say to set a key).
     public static func resolved(preferred: GIFService?, giphyHasKey: Bool, klipyHasKey: Bool) -> GIFService {
         func hasKey(_ service: GIFService) -> Bool { service == .giphy ? giphyHasKey : klipyHasKey }
         if let preferred, hasKey(preferred) { return preferred }
-        if giphyHasKey { return .giphy }
-        if klipyHasKey { return .klipy }
-        return .giphy
+        return giphyHasKey && !klipyHasKey ? .giphy : .klipy
     }
 }
 
@@ -170,33 +170,25 @@ public enum ForYouMix {
     }
 }
 
-/// All Sources on open: your recent picks mixed with what's trending on GIPHY and Imgflip's most popular classic
-/// memes, so the home page is never only yours. The three take turns (yours, a GIF, a classic meme, yours…), each in
-/// its own order, your most recent first; when one runs out the others keep taking turns.
-public enum HomeMix {
-    public enum Pick: Equatable, Sendable {
-        /// An index into your recent things.
-        case own(Int)
-        /// An index into GIPHY's trending GIFs.
-        case gif(Int)
-        /// An index into the popular classic memes.
-        case template(Int)
+/// Lists taking turns (one of the first, one of the second, …), each in its own order; when one runs out the others
+/// go on. All on open: your recent picks and the popular classic memes.
+public enum TurnMix {
+    public struct Pick: Equatable, Sendable {
+        /// Which list, and which of its items.
+        public let list: Int
+        public let index: Int
+
+        public init(list: Int, index: Int) {
+            self.list = list
+            self.index = index
+        }
     }
 
-    public static func picks(own: Int, gifs: Int, templates: Int) -> [Pick] {
-        let counts = [max(0, own), max(0, gifs), max(0, templates)]
-        var next = [0, 0, 0]
+    public static func picks(_ counts: [Int]) -> [Pick] {
         var picks: [Pick] = []
-        picks.reserveCapacity(counts.reduce(0, +))
-        while next != counts {
-            for lane in 0..<3 where next[lane] < counts[lane] {
-                let index = next[lane]
-                next[lane] += 1
-                switch lane {
-                case 0: picks.append(.own(index))
-                case 1: picks.append(.gif(index))
-                default: picks.append(.template(index))
-                }
+        for index in 0..<max(0, counts.max() ?? 0) {
+            for list in counts.indices where index < counts[list] {
+                picks.append(Pick(list: list, index: index))
             }
         }
         return picks

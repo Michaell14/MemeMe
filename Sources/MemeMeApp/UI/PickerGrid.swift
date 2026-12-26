@@ -664,12 +664,9 @@ struct PickerTile: View {
         case let .meme(item):
             OwnTileContent(item: item, isFocused: isFocused, size: size)
                 .id(item.fileURL)
-        case let .gif(gif):
-            GiphyTileContent(gif: gif, isFocused: isFocused, web: model.web, size: size, isSticker: false)
-                .id(gif.stillURL)
         case let .feed(gif, feed):
-            GiphyTileContent(gif: gif, isFocused: isFocused, web: model.discover(for: feed), size: size,
-                             isSticker: feed.isSticker)
+            WebTileContent(gif: gif, isFocused: isFocused, web: model.discover(for: feed), size: size,
+                             isWhole: feed.kind != .gifs)
                 .id(gif.stillURL)
         case let .template(template):
             TemplateTileContent(template: template, templates: model.templates, size: size)
@@ -775,7 +772,6 @@ struct PickerTile: View {
             case .pack: source = "From a pack"
             case .web: source = item.attribution ?? "Via GIPHY"
             }
-        case .gif: source = "From GIPHY"
         case let .feed(_, feed): source = "From \(feed.service.name)"
         case .template: source = "Classic meme from Imgflip"
         }
@@ -796,12 +792,14 @@ struct PickerTile: View {
             let format = item.isAnimated ? ", GIF" : ""
             let saved = isSaved ? ", favorite" : ""
             return "\(item.displayName), \(source)\(format)\(saved). \(action)"
-        case let .gif(gif):
-            let creator = gif.creator.map { " by \($0)" } ?? ""
-            return "\(gif.title), GIF\(creator) from GIPHY. \(action)"
         case let .feed(gif, feed):
             let creator = gif.creator.map { " by \($0)" } ?? ""
-            let noun = feed.isSticker ? "sticker" : "GIF"
+            let noun: String
+            switch feed.kind {
+            case .gifs: noun = "GIF"
+            case .stickers: noun = "sticker"
+            case .memes: noun = "meme"
+            }
             return "\(gif.title), \(noun)\(creator) from \(feed.service.name). \(action)"
         case let .template(template):
             return "\(template.name), classic meme from Imgflip. \(action)"
@@ -820,8 +818,12 @@ struct TypeBadge: View {
             switch pick {
             case let .meme(item):
                 if item.isSticker { self = .sticker } else { self = item.isAnimated ? .gif : .picture }
-            case .gif: self = .gif
-            case let .feed(_, feed): self = feed.isSticker ? .sticker : .gif
+            case let .feed(_, feed):
+                switch feed.kind {
+                case .gifs: self = .gif
+                case .stickers: self = .sticker
+                case .memes: self = .meme
+                }
             case .template: self = .meme
             }
         }
@@ -970,12 +972,13 @@ private struct OwnTileContent: View {
 }
 
 /// A GIF or sticker from GIPHY: its small still, playing its preview while focused. A sticker shows whole.
-private struct GiphyTileContent: View {
+private struct WebTileContent: View {
     let gif: WebGIF
     let isFocused: Bool
     let web: WebDiscover
     let size: CGFloat
-    let isSticker: Bool
+    /// Stickers and memes show whole; a GIF fills its tile.
+    let isWhole: Bool
 
     @State private var still: NSImage? = nil
     @State private var animation: NSImage? = nil
@@ -984,12 +987,12 @@ private struct GiphyTileContent: View {
         let image = still ?? web.cachedStill(for: gif)
         ZStack {
             if let image {
-                if isSticker {
+                if isWhole {
                     Image(nsImage: image)
                         .resizable()
                         .interpolation(.high)
                         .aspectRatio(contentMode: .fit)
-                        .padding(8)
+                        .padding(web.kind == .stickers ? 8 : 0)
                 } else {
                     Image(nsImage: image)
                         .resizable()
@@ -999,7 +1002,7 @@ private struct GiphyTileContent: View {
             if isFocused, let animation {
                 // Display-only, so the tile keeps its tap and drag gestures.
                 AnimatedImageView(image: animation)
-                    .padding(isSticker ? 8 : 0)
+                    .padding(isWhole ? 8 : 0)
                     .allowsHitTesting(false)
             }
         }

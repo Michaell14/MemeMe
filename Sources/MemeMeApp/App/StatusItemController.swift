@@ -346,11 +346,12 @@ import SwiftUI
         }
 
         menu.addItem(.separator())
-        // The switch for everything web (GIPHY and the classic memes from Imgflip), with or without a key: without
-        // one only GIPHY is idle, and the title says so. When GIPHY refuses searches, the title says why.
-        let hasGiphyKey = model.web.hasAPIKey
-        var webTitle = "Web Discover (GIPHY)"
-        switch hasGiphyKey ? model.web.status : .noKey {
+        // The switch for everything web (GIFs, stickers and memes), with or without a key: without one only the classic
+        // memes show, and the title says so. When the service refuses searches, the title says why.
+        let service = model.gifService
+        let webService: WebService = service == .klipy ? .klipy : .giphy
+        var webTitle = "Web Discover (\(webService.name))"
+        switch model.webStatus(of: webService) {
         case .noKey: webTitle += ": No API Key"
         case .keyRejected: webTitle += ": Key Not Accepted"
         case .limitReached: webTitle += ": Hourly Limit Reached"
@@ -359,16 +360,8 @@ import SwiftUI
         let webDiscover = makeItem(webTitle, action: #selector(toggleWebDiscover(_:)))
         webDiscover.state = settings.webDiscoverEnabled ? .on : .off
         menu.addItem(webDiscover)
-        menu.addItem(makeItem("Set GIPHY API Key…", action: #selector(setGiphyAPIKey(_:))))
-        var klipyTitle = "Set KLIPY API Key…"
-        if model.klipy.hasAPIKey, settings.webDiscoverEnabled {
-            switch model.klipy.status {
-            case .keyRejected: klipyTitle = "Set KLIPY API Key… (Not Accepted)"
-            case .limitReached: klipyTitle = "Set KLIPY API Key… (Hourly Limit Reached)"
-            case .off, .noKey, .ready: break
-            }
-        }
-        menu.addItem(makeItem(klipyTitle, action: #selector(setKlipyAPIKey(_:))))
+        menu.addItem(makeItem(keyTitle(for: .klipy), action: #selector(setKlipyAPIKey(_:))))
+        menu.addItem(makeItem(keyTitle(for: .giphy), action: #selector(setGiphyAPIKey(_:))))
         // The panel's GIFs and Stickers sources come from one service; a choice only once both have a key.
         if model.web.hasAPIKey && model.klipy.hasAPIKey {
             let servicesMenu = NSMenu(title: "GIFs From")
@@ -514,6 +507,16 @@ import SwiftUI
         settings.webDiscoverEnabled.toggle()
         model.store.settings = settings
         model.saveSoon()
+    }
+
+    /// "Set KLIPY API Key…", and why the service refuses the one it has.
+    private func keyTitle(for service: WebService) -> String {
+        let title = "Set \(service.name) API Key…"
+        switch model.webStatus(of: service) {
+        case .keyRejected: return title + " (Not Accepted)"
+        case .limitReached: return title + " (Hourly Limit Reached)"
+        case .off, .noKey, .ready: return title
+        }
     }
 
     @objc private func setGiphyAPIKey(_ sender: Any?) {

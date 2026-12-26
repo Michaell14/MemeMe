@@ -48,7 +48,13 @@ enum WebQuery: Hashable, Sendable {
         return text
     }
 
-    /// What is sent to GIPHY.
+    /// What is sent for `kind`. Memes are named after the feeling alone: "reaction" is a word GIFs are tagged with.
+    func searchTerms(for kind: WebKind) -> String {
+        if kind == .memes, case let .mood(mood) = self { return mood.label }
+        return searchTerms
+    }
+
+    /// What is sent for GIFs and stickers.
     var searchTerms: String {
         switch self {
         case .trending: return ""
@@ -83,11 +89,11 @@ enum WebQuery: Hashable, Sendable {
 /// Only the mood word, the typed words (without filter words or the names of your people), or the 1–3 words naming a
 /// pose (made on the Mac by rule or by the on-device model: `PoseDescription`, `PoseNamer`) leave the Mac; never the
 /// facts those words were made from, nor a frame. Results are shown the way GIPHY returns them: never re-ranked,
-/// filtered or mixed with the user's memes, and never stored on disk. A query's results are reused for 10 minutes in
-/// memory, images load from GIPHY's URLs through ordinary HTTP caching, and full GIFs go to short-lived files only so
-/// they can be copied or dragged into a chat. A search starts as soon as the mood is clear (`warm`). Searches are
+/// filtered or mixed with other results, and not kept: both services' terms forbid caching them. A search's results
+/// wait `resultLifetime` in memory for whoever asked (a search starts while a face is still being held), images stay
+/// in memory only, and full GIFs go to short-lived files only so they can be copied or dragged into a chat. A search starts as soon as the mood is clear (`warm`). Searches are
 /// rate-limited (90 per rolling hour, persisted). Each search asks for 24 results (GIPHY counts searches, not
-/// results), so the row can show a mood's next GIFs (`page`) without searching again.
+/// results).
 @MainActor final class WebDiscover: ObservableObject {
     /// What Web Discover can do right now, for the menu.
     enum Status: Equatable {
@@ -110,7 +116,7 @@ enum WebQuery: Hashable, Sendable {
     private let paths: WebPaths
     /// GIPHY's API, never cached.
     private let apiSession: URLSession
-    /// GIPHY's media, with ordinary HTTP caching (as GIPHY's own apps do).
+    /// The service's media, kept in memory while the app runs, never on disk.
     private let mediaSession: URLSession
     private let ioQueue = DispatchQueue(label: "com.mememe.web.io", qos: .utility)
 
@@ -136,8 +142,9 @@ enum WebQuery: Hashable, Sendable {
     private var isPruning = false
     private var lastPruneAt = Date.distantPast
 
-    /// How long a query's results are reused before searching again.
-    static let resultLifetime: TimeInterval = 10 * 60
+    /// How long a search's results wait to be shown: long enough to be handed from a search started early to the grid,
+    /// which then holds on to them itself. Not a cache (GIPHY's and KLIPY's terms forbid one).
+    static let resultLifetime: TimeInterval = 30
     private static let searchesPerHour = 90
     private static let retryDelay: TimeInterval = 60
     /// How long searches pause after GIPHY refuses one, or a key.
@@ -151,7 +158,7 @@ enum WebQuery: Hashable, Sendable {
 
     /// `cacheRoot`: the cache folder (nil = ~/Library/Caches/MemeMe/Web); tests pass a temp folder.
     /// `configuration`: the network sessions' base configuration (nil = default); tests pass one that serves canned replies.
-    /// `kind`: the service's GIFs (default) or its stickers. `service`: GIPHY (default) or KLIPY.
+    /// `kind`: the service's GIFs (default), its stickers or its memes. `service`: GIPHY (default) or KLIPY.
     init(store: LibraryStore, cacheRoot: URL?, configuration: URLSessionConfiguration? = nil,
          kind: WebKind = .gifs, service: WebService = .giphy) {
         self.store = store
@@ -168,7 +175,7 @@ enum WebQuery: Hashable, Sendable {
         apiSession = URLSession(configuration: api)
 
         let media = (base.copy() as? URLSessionConfiguration) ?? .default
-        media.urlCache = URLCache(memoryCapacity: 4 * 1024 * 1024, diskCapacity: 64 * 1024 * 1024, directory: paths.httpCache)
+        media.urlCache = URLCache(memoryCapacity: 64 * 1024 * 1024, diskCapacity: 0, directory: nil)
         media.requestCachePolicy = .useProtocolCachePolicy
         media.timeoutIntervalForRequest = 15
         media.timeoutIntervalForResource = 60
@@ -188,6 +195,7 @@ enum WebQuery: Hashable, Sendable {
         case (.giphy, .stickers): return "MemeMe/WebStickers"
         case (.klipy, .gifs): return "MemeMe/Klipy"
         case (.klipy, .stickers): return "MemeMe/KlipyStickers"
+        case (_, .memes): return "MemeMe/KlipyMemes"
         }
     }
 
@@ -204,7 +212,7 @@ enum WebQuery: Hashable, Sendable {
         return .ready
     }
 
-    /// GIPHY's results for `query` from the last 10 minutes, in GIPHY's order; nil when there are none.
+    /// GIPHY's results for `query` that just came in (`resultLifetime`), in GIPHY's order; nil when there are none.
     func cachedGIFs(for query: WebQuery) -> [WebGIF]? {
         guard store.settings.webDiscoverEnabled, let result = results[query] else { return nil }
         let age = Date().timeIntervalSince(result.fetchedAt)
@@ -219,17 +227,7 @@ enum WebQuery: Hashable, Sendable {
         cachedGIFs(for: .mood(mood))
     }
 
-    /// The `page`th group of `size` of a query's GIFs (GIPHY's order), so the same mood caught again shows others:
-    /// page 0 is the first `size`, page 1 the next `size`, and so on, wrapping around to the start when they run out.
-    /// A negative page is page 0; with `size` GIFs or fewer, every page is all of them in order.
-    static func page(_ page: Int, of gifs: [WebGIF], size: Int) -> [WebGIF] {
-        guard size > 0, !gifs.isEmpty else { return [] }
-        let count = min(size, gifs.count)
-        let start = (max(0, page) % gifs.count) * count % gifs.count
-        return (0..<count).map { gifs[(start + $0) % gifs.count] }
-    }
-
-    /// GIPHY's results for `query`, in GIPHY's order: from the last 10 minutes at once, else from the running
+    /// GIPHY's results for `query`, in GIPHY's order: just come in at once, else from the running
     /// search or a new one. nil when nothing can be searched or the search failed. The search keeps going
     /// if the caller stops waiting, so its results are there next time.
     func gifs(for query: WebQuery) async -> [WebGIF]? {
@@ -439,7 +437,9 @@ enum WebQuery: Hashable, Sendable {
 
     private func copyFile(for gif: WebGIF) -> URL {
         let name = WebFetcher.safeID(gif.id)
-        return paths.files.appendingPathComponent((name.isEmpty ? "gif" : name) + "-full.gif", isDirectory: false)
+        let remoteExtension = WebFetcher.safeID(gif.fullURL.pathExtension.lowercased())
+        let fileExtension = kind == .memes ? (remoteExtension.isEmpty ? "png" : remoteExtension) : "gif"
+        return paths.files.appendingPathComponent((name.isEmpty ? "gif" : name) + "-full." + fileExtension, isDirectory: false)
     }
 
     /// One shared download of a full GIF per URL, through the media session (so its HTTP cache keeps it).
@@ -553,7 +553,7 @@ private enum FetchFailure: Sendable {
 private struct WebPaths: Sendable {
     let root: URL       // ~/Library/Caches/MemeMe/Web
     let files: URL      // …/Web/files: full GIFs being copied or dragged, deleted within the hour
-    let httpCache: URL  // …/Web/HTTP: the media session's URLCache
+    let httpCache: URL  // …/Web/HTTP: where earlier versions kept images; deleted
 
     var rateURL: URL {
         root.appendingPathComponent("rate.json", isDirectory: false)
@@ -681,7 +681,7 @@ private enum WebFetcher {
         if query == .trending {
             return try await provider.trending(limit: resultLimit)
         }
-        return try await provider.search(query.searchTerms, limit: resultLimit)
+        return try await provider.search(query.searchTerms(for: provider.kind), limit: resultLimit)
     }
 
     static func isWorthRetrying(_ error: Error) -> Bool {
@@ -750,9 +750,10 @@ private enum WebFetcher {
     }
 
     /// Deletes copy files unused for an hour (except `protectedNames`, still downloading) and the per-mood
-    /// result files earlier versions kept.
+    /// result files and images earlier versions kept.
     static func prune(paths: WebPaths, protecting protectedNames: Set<String>) {
         let fileManager = FileManager.default
+        try? fileManager.removeItem(at: paths.httpCache)
         let now = Date()
         if let entries = try? fileManager.contentsOfDirectory(at: paths.root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) {
             for entry in entries where entry.pathExtension == "json" && entry.lastPathComponent != paths.rateURL.lastPathComponent {

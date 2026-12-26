@@ -198,4 +198,21 @@ final class UISnapshotTests: XCTestCase {
         }
         app.panelDidHide()
     }
+
+    /// All with a KLIPY key, KLIPY's GIFs and its memes (`WebServicesStub`).
+    @MainActor
+    func testPanelWithKLIPY() async throws {
+        let sandbox = try TestSandbox()
+        defer { sandbox.remove() }
+        let app = try WebFeedTests.makeModel(in: sandbox)
+        app.panelWillShow(previousApp: nil)
+        let size = CGSize(width: Theme.panelWidth, height: 520)
+        let panel = PanelView(model: app).background(Color(white: 0.16))
+        try await snap(panel, size: size, name: "panel-klipy-home", settle: 2)
+        app.selectSource(.klipyGIFs)
+        try await snap(panel, size: size, name: "panel-klipy-gifs", settle: 2)
+        app.selectSource(.klipyMemes)
+        try await snap(panel, size: size, name: "panel-klipy-memes", settle: 2)
+        app.panelDidHide()
+    }
 }
