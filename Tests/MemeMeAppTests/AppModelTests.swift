@@ -392,7 +392,7 @@ final class AppModelTests: XCTestCase {
         model.toggleMenu(.sources)
         XCTAssertEqual(model.menu, .sources)
         XCTAssertEqual(Array(model.menuRows.map(\.title).prefix(7)),
-                       ["All", "GIFs", "Stickers", "Memes", "Favorites", "My Stickers", "My Memes"],
+                       ["All", "GIFs", "Stickers", "Classic Memes", "Favorites", "My Stickers", "My Memes"],
                        "kinds, not services")
         XCTAssertEqual(model.menuRows.map(\.id), model.menuSources.map(\.rawValue))
         XCTAssertEqual(model.menuRows.first?.isChecked, true, "All is checked")
