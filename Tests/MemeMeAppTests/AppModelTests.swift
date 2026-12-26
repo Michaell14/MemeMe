@@ -377,37 +377,6 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(model.source, .all, "and the panel opens on All again")
     }
 
-    /// KLIPY's terms: its results aren't combined with others'.
-    func testSectionsKeepAServicesResultsInRowsOfTheirOwn() throws {
-        func gif(_ id: String) throws -> Pick {
-            let url = try XCTUnwrap(URL(string: "https://static.klipy.com/\(id).png"))
-            return .feed(WebGIF(id: id, title: id, stillURL: url, previewURL: nil, fullURL: url, width: 1, height: 1,
-                                pageURL: nil, provider: "KLIPY"), .klipyMemes)
-        }
-        func own(_ name: String) -> Pick {
-            .meme(LibraryItem(fileURL: URL(fileURLWithPath: "/tmp/\(name).png"), displayName: name, kind: .mine,
-                              source: "Downloads", contentHash: name))
-        }
-        let yours = [own("a"), own("b")]
-        let klipy = try [gif("k1"), gif("k2"), gif("k3"), gif("k4")]
-        let rest = [own("c")]
-        let layout = PickerLayout(sectioned: [SectionPicks(picks: yours),
-                                              SectionPicks(title: "From KLIPY", service: .klipy, picks: klipy),
-                                              SectionPicks(title: "More", picks: rest)],
-                                  columns: 3, message: nil, title: "Recent")
-        XCTAssertEqual(layout.rows.counts, [2, 3, 1, 1], "each section starts a row")
-        XCTAssertNil(layout.section(startingAt: 0), "the first is under the grid's own title")
-        XCTAssertEqual(layout.section(startingAt: 1)?.service, .klipy)
-        XCTAssertEqual(layout.section(startingAt: 3)?.title, "More")
-        XCTAssertEqual(klipy.first?.copyNoun, "Image", "a KLIPY meme is a still picture")
-
-        let loading = PickerLayout(sectioned: [SectionPicks(picks: yours),
-                                               SectionPicks(title: "From KLIPY", service: .klipy, picks: [], isLoading: true)],
-                                   columns: 3, message: nil, title: "Recent")
-        XCTAssertTrue(loading.isLoading)
-        XCTAssertEqual(loading.section(startingAt: 1)?.title, "From KLIPY", "its placeholders are under its title")
-    }
-
     @MainActor
     func testTheMenusListSourcesAndActions() throws {
         let sandbox = try TestSandbox()

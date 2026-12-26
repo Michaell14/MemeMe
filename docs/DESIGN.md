@@ -9,7 +9,7 @@ The search-first redesign's canvas (opening on search, the source menu, the acti
 1. **Type to search; your face to refine.** The panel opens on search. ⌘F turns on the camera: holding a face still starts the search, with no shutter. (Sending yourself, below, is a separate view with its own shutter and filters.)
 2. **One commit.** ↵, ⌘1–⌘9, or a click copies the result, closes the panel and leaves you in the chat. MemeMe never pastes or sends for you (no Accessibility permission, ever).
 3. **Undo instead of confirm.** Automatic actions (keeping files, making stickers, filing friends) report what they did and offer Undo.
-4. **Never move what the user is about to click.** Your memes never change under you while you look; the web's results arrive in rows of their own and never reshuffle yours.
+4. **Never move what the user is about to click.** Your memes never change under you while you look; the web's results have views of their own and never reshuffle yours.
 5. **Tiny.** Swift + Apple frameworks only, no third-party packages, only one small Core ML model, the emotion matcher's (README "How matching works"), camera only while the panel is open, an index instead of copies of the user's files.
 
 ## The panel
@@ -21,7 +21,7 @@ The search-first redesign's canvas (opening on search, the source menu, the acti
 - **The camera's column** (196 pt, left of the grid) while face search is on, or an image is searched with: the mirror in a 168 pt circle (the hold ring, the pose flash, the Clip me button), the search's word (15 pt semibold) and what it was read from. Before a face is caught, the hint ("Make a face or a pose." / "Hold it and results follow. Small changes count.", "Starting camera…", "No camera", "Your camera is in use"…).
 - **Islands along the bottom** (no bar: they float over the results, 16 pt from its sides and bottom, 36 pt tall; glass, radius 12, 3 pt in, buttons 30 pt with radius 9). On the left, one island of MemeMe's own: **Search with your face ⌘F** (the camera fills in the signal color and the island takes its tint while it is on; the words stay) and, after a hairline, ✂. On the right, while a result is selected: **Copy ↩** (the ↩ key filled in the signal color: what Return does) · **Actions ⌘K**, each as wide as its words. Their labels never change, so nothing moves as the pointer passes over the tiles; what will be copied shows on the tile (its badge), and VoiceOver reads "Copy GIF" or "Copy Sticker". There is no strip behind them: the grid runs on under them to the panel's bottom edge (their glass blurs the results passing beneath), and the last row and the focused one scroll clear of them.
 - **Menus** open over the panel (radius 12, `#1F1F21`, a 1 px white 10 % edge, a soft shadow), each with a filter field; ↑ ↓ move, ↵ runs the highlighted row, Esc or the menu's own shortcut closes it, a click elsewhere too.
-  - **Sources** (⌘P, under the source button, 252 pt): All Sources · Favorites, On My Mac, My Stickers, Emoji · GIFs, Stickers (KLIPY's, or GIPHY's: GIFs From) · Memes (lines between the groups, a check on the one showing). Tab and Shift-Tab step through them without the menu.
+  - **Sources** (⌘P, under the source button, 252 pt): All Sources · Favorites, On My Mac, My Stickers, Emoji · GIFs, Stickers (KLIPY's, or GIPHY's: GIFs From) · Memes (KLIPY's, with its key), Classic Memes (lines between the groups, a check on the one showing). Tab and Shift-Tab step through them without the menu.
   - **Actions** (⌘K, over the Actions button, 312 pt): the selected result's name, then for GIPHY's and the classic memes: Copy GIF ↩, Copy Link ⇧⌘C, Copy Markdown ⌥⌘C · Open on GIPHY (Open in Browser) ⌘O; for your things: Copy ↩ · Add to Favorites ⌘S, More Like This ⌘M · (a sticker of yours) **Groups**: each group with a check where the sticker is in it, then New Group… · Show in Finder ⇧⌘R. Each shortcut works without the menu too. There is no Paste: MemeMe never pastes or sends for you.
 - **Drop:** while an image is dragged over the panel (not one of its own tiles) a dashed white card over the grid says "Drop to search with it · It isn’t saved unless you keep it."
 - **Footer:** only while there is something to act on (memes being collected, the memes just added, an update): above the bottom bar.
@@ -30,14 +30,15 @@ The search-first redesign's canvas (opening on search, the source menu, the acti
 
 | Source | Shows |
 |---|---|
-| All Sources | On open: your recent picks (in this app first) taking turns with the most popular classic memes (`TurnMix`), one row. For a search: a first row mixing your best matches with the classic memes (`ForYouMix`). Then **From KLIPY**, a section with its own title and credit: its GIFs (while GIFs From is KLIPY) and memes taking turns, up to 4 rows. Then **More**: the rest of yours and of the classic memes. Never GIPHY's. |
+| All Sources | On open: your recent picks (in this app first) taking turns with the most popular classic memes (`TurnMix`). For a search: a first row mixing your best matches with the classic memes (`ForYouMix`), then the rest of yours and of the classic memes. Nothing of KLIPY's or GIPHY's: their terms (see Web discover). |
 | Favorites | What you starred, newest first (for a search, the best matches among them). |
 | On My Mac | Your own images and GIFs that MemeMe found on this Mac (Downloads, Desktop, screenshots, what you kept), not stickers. |
 | My Stickers | Your stickers and your friends'. Chips over the grid pick a group (see Sticker groups). |
 | Emoji | The emoji you made (Make emoji: stickers with source "Made"), most used first, titled "Your emoji". The field says "Search your emoji, or describe a new one…" ("Search your emoji…" without Image Playground). Words with no match: "No emoji match “x”." and the Make button. **Make in Emoji gives four options:** a strip over the grid, tinted in the signal color, "New for “apple pie”" · "Made on this Mac · click one to keep it", with each option as Image Playground makes it and a spinner for each still coming. A click keeps one (saved, copied, first in the grid, selected, with the notice); **Keep all** keeps every one; **Try again** asks for four new ones; × or Esc drops them. Nothing is saved until you pick, and the options go when you leave Emoji or close the panel. Elsewhere Make still makes one. First visit: "Make your own emoji: type anything, a mood, a food, an inside joke. Image Playground draws it on this Mac." with four ideas to click (sleepy coffee, proud cat, taco party, rainy Monday), each typed in with its four options asked for at once. Without Image Playground: "Emoji are made with Image Playground, which needs Apple Intelligence on this Mac." Made emoji show in My Stickers too. |
 | GIFs | KLIPY's (or GIPHY's) GIFs for the search (its trending before one), all 24 of them, in its order. One service only: your own GIFs are On My Mac. |
 | Stickers | The same service's stickers for the same words, shown whole. |
-| Memes | A row of the classic memes for the search (the most popular before one), KLIPY's memes in their own section, the rest of the classic memes. |
+| Memes | KLIPY's memes for the search (its trending before one), shown whole. In the menu with a KLIPY key, whichever service GIFs come from. |
+| Classic Memes | The classic memes for the search (the most popular before one). |
 
 The panel opens on All Sources, on search, each time. Your things are ranked for the search showing (words, your face, an image, more like this, Recent) from the source's kinds only, at most 30. Only what the source shows is searched for on the web.
 
@@ -65,7 +66,7 @@ The readout's word shows beside the notch (in the query field); under the mirror
 
 ### Recent
 
-On open, the grid shows **Recent in this app** (per frontmost app bundle id), newest first; tile 1 is the last item sent from this app, so ⌥M then ↵ repeats a reaction. If there is no history, your newest. In All Sources they take turns with Imgflip's most popular classic memes, with KLIPY's trending under them, so home is a mix and the first run is never empty; the title reads "Recent in Messages & Trending" (just "Trending" with nothing of yours). The × on the face token comes back here.
+On open, the grid shows **Recent in this app** (per frontmost app bundle id), newest first; tile 1 is the last item sent from this app, so ⌥M then ↵ repeats a reaction. If there is no history, your newest. In All Sources they take turns with Imgflip's most popular classic memes, so home is a mix and the first run is never empty; the title reads "Recent in Messages & Trending" (just "Trending" with nothing of yours). The × on the face token comes back here.
 
 ### Favorites
 
@@ -197,7 +198,7 @@ KLIPY is the default service: its API has memes (still pictures with their words
 
 | | KLIPY | GIPHY |
 |---|---|---|
-| Beside other sources | Not combined with them without written consent: rows of their own under "From KLIPY" | Never in a grid with them: only in GIFs and Stickers, by themselves |
+| Beside other sources | Not combined with them without written consent: only in GIFs, Stickers and Memes, by themselves. All may have them once KLIPY agrees | Never in a grid with them: only in GIFs and Stickers, by themselves |
 | Caching | Not allowed (pictures on screen may stay): results are only handed over from a search started early (`resultLifetime`, 30 s), pictures stay in memory | The same |
 | Credit | "Powered by KLIPY", and "Search KLIPY" in the field | "Powered by" GIPHY's logo |
 

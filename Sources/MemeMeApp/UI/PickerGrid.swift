@@ -32,8 +32,8 @@ struct PickerGrid: View {
             if model.source == .myStickers {
                 StickerGroupBar(model: model)
             }
-            // My Stickers' rows per group carry their own titles.
-            if !layout.title.isEmpty {
+            // A row per group carries its own title.
+            if layout.sections.isEmpty {
                 header(layout)
             }
             // The Emoji section's options for the words typed, over your emoji until one is kept.
@@ -123,10 +123,11 @@ struct PickerGrid: View {
                 .buttonStyle(PanelLinkButtonStyle(fontSize: 11))
                 .help("Collect the memes in Downloads, Desktop and your screenshots")
             }
-            // A section of the web's carries its own credit.
-            if layout.sections.isEmpty {
-                if layout.showsGiphy { PoweredByGiphyMark() }
-                if layout.showsKlipy { PoweredByKlipyMark() }
+            if layout.showsGiphy {
+                PoweredByGiphyMark()
+            }
+            if layout.showsKlipy {
+                PoweredByKlipyMark()
             }
         }
         .padding(.horizontal, gutter)
@@ -148,7 +149,7 @@ struct PickerGrid: View {
     private func grid(_ layout: PickerLayout, size: CGFloat) -> some View {
         let columns = layout.columns
         let filledRows = layout.rows.counts.count
-        // While more is on its way, placeholders finish the last row (the loading section's, if any) and add one more.
+        // While more is on its way, placeholders finish the last row and add one more.
         let rowCount = layout.isLoading ? filledRows + 1 : filledRows
         // While ⌘ is held: the slots ⌘1–⌘9 pick, in order.
         let numbered = model.showsTileNumbers ? (0..<9).compactMap { layout.slot(ofTile: $0) } : []
@@ -201,7 +202,7 @@ struct PickerGrid: View {
         }
     }
 
-    /// Over a section: a group's name in My Stickers, how many it has, and See all ›; or "From KLIPY" and its credit.
+    /// Over a group's row in My Stickers: its name, how many it has, and See all ›.
     private func sectionHeader(_ section: PickerSection) -> some View {
         HStack(spacing: 6) {
             Text(verbatim: section.title)
@@ -209,30 +210,21 @@ struct PickerGrid: View {
                 .foregroundColor(Theme.softTitle)
                 .lineLimit(1)
                 .accessibilityAddTraits(.isHeader)
-            if section.filter != nil {
-                Text(verbatim: "\(section.total)")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(Theme.mutedText)
-            }
+            Text(verbatim: "\(section.total)")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundColor(Theme.mutedText)
             Spacer(minLength: 8)
-            if let filter = section.filter {
-                Button {
-                    model.selectGroupFilter(filter)
-                } label: {
-                    HStack(spacing: 3) {
-                        Text("See all")
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 9, weight: .semibold))
-                    }
+            Button {
+                model.selectGroupFilter(section.filter)
+            } label: {
+                HStack(spacing: 3) {
+                    Text("See all")
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9, weight: .semibold))
                 }
-                .buttonStyle(PanelLinkButtonStyle(fontSize: 12, color: Theme.softTitle))
-                .accessibilityLabel(Text(verbatim: "See all in \(section.title)"))
             }
-            switch section.service {
-            case .giphy?: PoweredByGiphyMark()
-            case .klipy?: PoweredByKlipyMark()
-            case nil: EmptyView()
-            }
+            .buttonStyle(PanelLinkButtonStyle(fontSize: 12, color: Theme.softTitle))
+            .accessibilityLabel(Text(verbatim: "See all in \(section.title)"))
         }
         .frame(height: 20)
     }
@@ -305,7 +297,7 @@ struct PickerGrid: View {
                 .accessibilityAction {
                     model.commit(index: slot)
                 }
-        } else if layout.isLoading, slot / max(1, layout.columns) >= (layout.sections.last?.firstRow ?? 0) {
+        } else if layout.isLoading {
             VStack(alignment: .leading, spacing: titleSpacing) {
                 RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous)
                     .fill(Theme.tileBackground)

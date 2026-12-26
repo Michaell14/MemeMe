@@ -199,7 +199,7 @@ final class UISnapshotTests: XCTestCase {
         app.panelDidHide()
     }
 
-    /// All and GIFs with KLIPY's results in (`WebServicesStub`), scrolled nowhere: tall enough to show the sections.
+    /// All with a KLIPY key, KLIPY's GIFs and its memes (`WebServicesStub`).
     @MainActor
     func testPanelWithKLIPY() async throws {
         let sandbox = try TestSandbox()
@@ -209,10 +209,10 @@ final class UISnapshotTests: XCTestCase {
         let size = CGSize(width: Theme.panelWidth, height: 520)
         let panel = PanelView(model: app).background(Color(white: 0.16))
         try await snap(panel, size: size, name: "panel-klipy-home", settle: 2)
-        try await snap(PickerGrid(model: app).background(Color(white: 0.16)), size: CGSize(width: Theme.panelWidth, height: 1200),
-                       name: "panel-klipy-home-tall", settle: 2)
         app.selectSource(.klipyGIFs)
         try await snap(panel, size: size, name: "panel-klipy-gifs", settle: 2)
+        app.selectSource(.klipyMemes)
+        try await snap(panel, size: size, name: "panel-klipy-memes", settle: 2)
         app.panelDidHide()
     }
 }

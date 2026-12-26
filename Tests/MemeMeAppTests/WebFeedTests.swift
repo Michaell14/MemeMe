@@ -77,7 +77,7 @@ final class WebServicesStub: URLProtocol {
     }
 }
 
-/// Which service's results show where: KLIPY's by default, in rows of their own; GIPHY's only by themselves.
+/// Which service's results show where: KLIPY's by default, and neither's among anything else.
 final class WebFeedTests: XCTestCase {
     @MainActor
     static func makeModel(in sandbox: TestSandbox, giphyKey: String? = "giphy-key", klipyKey: String? = "klipy-key",
@@ -112,7 +112,7 @@ final class WebFeedTests: XCTestCase {
     }
 
     @MainActor
-    func testAllShowsKLIPYsGIFsAndMemesInRowsOfTheirOwn() async throws {
+    func testKLIPYsResultsShowInViewsOfTheirOwnAndNeverInAll() async throws {
         let sandbox = try TestSandbox()
         defer { sandbox.remove() }
         let model = try WebFeedTests.makeModel(in: sandbox)
@@ -122,52 +122,29 @@ final class WebFeedTests: XCTestCase {
             model.saveNow()
         }
         XCTAssertEqual(model.gifService, .klipy, "KLIPY with both keys and nothing picked")
-        XCTAssertTrue(model.layout.isLoading)
-        await settled(model)
+        XCTAssertEqual(Array(model.menuSources.prefix(5)), [.all, .klipyGIFs, .klipyStickers, .klipyMemes, .classicMemes])
+        XCTAssertTrue(model.shownFeeds.isEmpty)
+        XCTAssertEqual(model.layout.picks.count, 7, "yours")
+        XCTAssertTrue(model.layout.picks.allSatisfy { $0.webService == nil })
 
-        let layout = model.layout
-        let section = try XCTUnwrap(layout.sections.first { $0.service == .klipy })
-        XCTAssertEqual(section.title, "From KLIPY")
-        for (index, pick) in layout.picks.enumerated() {
-            XCTAssertEqual(pick.isFromKlipy, section.range.contains(index), "nothing else among KLIPY's, none of KLIPY's elsewhere")
+        for (source, kind) in [(PickerSource.klipyGIFs, "gifs"), (.klipyStickers, "stickers"), (.klipyMemes, "static-memes")] {
+            model.selectSource(source)
+            XCTAssertTrue(model.layout.isLoading)
+            await settled(model)
+            XCTAssertEqual(model.layout.picks.map(\.title), (0..<8).map { "\(kind) \($0)" }, "in KLIPY's order, nothing else")
+            XCTAssertTrue(model.layout.showsKlipy, "with its credit")
+            XCTAssertEqual(model.searchPlaceholder, "Search KLIPY")
         }
-        XCTAssertEqual(layout.picks[section.range].prefix(4).map(\.title), ["gifs 0", "static-memes 0", "gifs 1", "static-memes 1"])
-        XCTAssertEqual(layout.picks.first?.isFromKlipy, false, "yours come first")
-        XCTAssertEqual(layout.picks.filter { $0.webService == nil }.count, 7, "all of yours are still there")
-        XCTAssertEqual(WebServicesStub.searches.sorted(), ["api.klipy.com gifs", "api.klipy.com static-memes"], "one search each")
-        XCTAssertEqual(model.searchPlaceholder.contains("Search KLIPY"), true)
+        XCTAssertEqual(model.copyLabel, "Copy Image", "a KLIPY meme is a still picture")
+        XCTAssertEqual(WebServicesStub.searches, ["api.klipy.com gifs", "api.klipy.com stickers", "api.klipy.com static-memes"],
+                       "one search for each view, none for All")
 
-        model.selectSource(.klipyGIFs)
-        XCTAssertEqual(model.layout.picks.count, 8)
-        XCTAssertEqual(WebServicesStub.searches.count, 2, "the GIFs All found show at once")
-        XCTAssertEqual(model.searchPlaceholder, "Search KLIPY")
+        model.selectSource(.classicMemes)
+        XCTAssertFalse(model.layout.picks.contains { $0.isFromKlipy })
     }
 
     @MainActor
     func testGIPHYsGIFsShowOnlyByThemselves() async throws {
-        let sandbox = try TestSandbox()
-        defer { sandbox.remove() }
-        let model = try WebFeedTests.makeModel(in: sandbox, klipyKey: nil)
-        // A build with a KLIPY key baked in has none here: tests run without the app's Info.plist.
-        try XCTSkipIf(model.klipy.hasAPIKey)
-        model.panelWillShow(previousApp: nil)
-        defer {
-            model.panelDidHide()
-            model.saveNow()
-        }
-        XCTAssertEqual(model.gifService, .giphy)
-        XCTAssertTrue(model.shownFeeds.isEmpty, "GIPHY's rules keep its GIFs out of a grid with anything else")
-        XCTAssertFalse(model.layout.picks.contains { $0.isFromGiphy })
-
-        model.selectSource(.giphyGIFs)
-        await settled(model)
-        XCTAssertEqual(model.layout.picks.count, 8)
-        XCTAssertTrue(model.layout.picks.allSatisfy(\.isFromGiphy))
-        XCTAssertEqual(WebServicesStub.searches, ["api.giphy.com gifs"])
-    }
-
-    @MainActor
-    func testPickingGIPHYKeepsKLIPYsGIFsOutOfAll() async throws {
         let sandbox = try TestSandbox()
         defer { sandbox.remove() }
         let model = try WebFeedTests.makeModel(in: sandbox, service: .giphy)
@@ -176,9 +153,15 @@ final class WebFeedTests: XCTestCase {
             model.panelDidHide()
             model.saveNow()
         }
-        XCTAssertEqual(model.shownFeeds, [.klipyMemes])
+        XCTAssertEqual(model.gifService, .giphy)
+        XCTAssertTrue(model.menuSources.contains(.klipyMemes), "only KLIPY has memes")
+        XCTAssertTrue(model.shownFeeds.isEmpty, "none in All")
+
+        model.selectSource(.giphyGIFs)
         await settled(model)
-        XCTAssertEqual(WebServicesStub.searches, ["api.klipy.com static-memes"])
+        XCTAssertEqual(model.layout.picks.count, 8)
+        XCTAssertTrue(model.layout.picks.allSatisfy(\.isFromGiphy))
+        XCTAssertEqual(WebServicesStub.searches, ["api.giphy.com gifs"])
     }
 
     @MainActor

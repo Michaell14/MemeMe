@@ -159,6 +159,7 @@ enum WebFeed: Hashable {
         case .giphyStickers: self = .giphyStickers
         case .klipyGIFs: self = .klipyGIFs
         case .klipyStickers: self = .klipyStickers
+        case .klipyMemes: self = .klipyMemes
         case .all, .favorites, .onMyMac, .myStickers, .emoji, .classicMemes: return nil
         }
     }
@@ -229,18 +230,15 @@ enum Pick: Equatable {
     var isFromKlipy: Bool { webService == .klipy }
 }
 
-/// A run of the grid's picks that starts on its own row: My Stickers shows a row per group, then Ungrouped; All and
-/// Memes show KLIPY's results apart from yours and the classic memes.
+/// A titled run of the grid's picks that starts on its own row: My Stickers shows a row per group, then Ungrouped.
 struct PickerSection: Equatable {
-    /// Over its first row: the group's name, "Ungrouped", "From KLIPY"; empty for a run under the grid's own title.
+    /// Over its first row: the group's name, or "Ungrouped".
     let title: String
     /// How many stickers it has in all (the row shows at most a row of them).
-    var total = 0
-    /// What See all › opens; nil for no See all.
-    var filter: StickerGroupFilter?
-    /// The service its results are from: its credit shows beside the title.
-    var service: WebService?
-    /// Its picks: `picks[range]` of the layout. Empty while they load.
+    let total: Int
+    /// What See all › opens.
+    let filter: StickerGroupFilter
+    /// Its picks: `picks[range]` of the layout.
     let range: Range<Int>
     /// The row it starts on.
     let firstRow: Int
@@ -248,13 +246,10 @@ struct PickerSection: Equatable {
 
 /// A section before it is laid out.
 struct SectionPicks {
-    var title = ""
-    var total = 0
-    var filter: StickerGroupFilter?
-    var service: WebService?
-    var picks: [Pick]
-    /// Kept while empty: its picks are on their way.
-    var isLoading = false
+    let title: String
+    let total: Int
+    let filter: StickerGroupFilter
+    let picks: [Pick]
 }
 
 /// What the grid shows for the source and search: every pick in order, `columns` to a row, under one title; or in
@@ -283,8 +278,7 @@ struct PickerLayout: Equatable {
         self.init(picks: picks, columns: columns, isLoading: isLoading, message: message, title: title, sections: [])
     }
 
-    /// `sectioned`: the sections in order; their picks follow one another in `picks`. Only the last may be loading: the
-    /// placeholders come after every pick.
+    /// `sectioned`: the sections in order; their picks follow one another in `picks`.
     init(sectioned: [SectionPicks], columns: Int, message: String?, title: String) {
         let columns = max(1, columns)
         let slots = SectionedSlots(columns: columns, counts: sectioned.map { $0.picks.count })
@@ -293,12 +287,12 @@ struct PickerLayout: Equatable {
         for (index, section) in sectioned.enumerated() {
             let range = start..<(start + section.picks.count)
             start = range.upperBound
-            guard !range.isEmpty || section.isLoading else { continue }
+            guard !range.isEmpty else { continue }
             sections.append(PickerSection(title: section.title, total: section.total, filter: section.filter,
-                                          service: section.service, range: range, firstRow: slots.firstRows[index]))
+                                          range: range, firstRow: slots.firstRows[index]))
         }
-        self.init(picks: sectioned.flatMap { $0.picks }, columns: columns, isLoading: sectioned.contains { $0.isLoading },
-                  message: message, title: title, sections: sections, slots: slots)
+        self.init(picks: sectioned.flatMap { $0.picks }, columns: columns, isLoading: false, message: message,
+                  title: title, sections: sections, slots: slots)
     }
 
     private init(picks: [Pick], columns: Int, isLoading: Bool, message: String?, title: String,
@@ -327,9 +321,9 @@ struct PickerLayout: Equatable {
         slots.slot(ofPick: index)
     }
 
-    /// The section that starts on `row`, for its title over the row; nil for one without a title of its own.
+    /// The section that starts on `row`, for its title over the row.
     func section(startingAt row: Int) -> PickerSection? {
-        sections.first { $0.firstRow == row && !$0.title.isEmpty }
+        sections.first { $0.firstRow == row }
     }
 }
 
@@ -500,7 +494,7 @@ private struct DescribedPhrase {
     /// KLIPY's GIFs and stickers, searched while a source shows them.
     let klipy: WebDiscover
     let klipyStickers: WebDiscover
-    /// KLIPY's memes: still pictures with their words on, in All and Memes.
+    /// KLIPY's memes: still pictures with their words on, in Memes.
     let klipyMemes: WebDiscover
     let templates: MemeTemplates
     let friends: FriendService
@@ -990,7 +984,7 @@ private struct DescribedPhrase {
     /// The sources the menu lists (and Tab goes through): by kind, the GIF service a setting; My Emoji while this
     /// Mac can make emoji or you made one.
     var menuSources: [PickerSource] {
-        PickerSource.menu(gifService: gifService,
+        PickerSource.menu(gifService: gifService, showsKlipyMemes: hasKlipy || source == .klipyMemes,
                           showsEmoji: emojiMaker.mayBeAvailable || hasMadeEmoji || source == .emoji)
     }
 
@@ -1146,7 +1140,7 @@ private struct DescribedPhrase {
         case .onMyMac: return "laptopcomputer"
         case .myStickers: return "face.smiling"
         case .emoji: return "wand.and.stars"
-        case .giphyGIFs, .giphyStickers, .klipyGIFs, .klipyStickers: return "play.rectangle"
+        case .giphyGIFs, .giphyStickers, .klipyGIFs, .klipyStickers, .klipyMemes: return "play.rectangle"
         case .classicMemes: return "text.below.photo"
         }
     }
@@ -1436,10 +1430,9 @@ private struct DescribedPhrase {
         }
     }
 
-    /// KLIPY asks for "Search KLIPY" in the field that searches it. All searches your own things too, so it says both.
+    /// KLIPY asks for "Search KLIPY" in the field that searches it.
     private var wordsPlaceholder: String {
-        guard shownFeeds.contains(where: { $0.service == .klipy }) else { return "Search GIFs, stickers and memes…" }
-        return source == .all ? "Search KLIPY and your memes…" : "Search KLIPY"
+        shownFeeds.contains { $0.service == .klipy } ? "Search KLIPY" : "Search GIFs, stickers and memes…"
     }
 
     /// The × on the word in the search field: the camera caught a face, and nothing else covers it.
@@ -3070,20 +3063,12 @@ private struct DescribedPhrase {
         }
     }
 
-    /// The feeds the source shows, of the services that are on and have a key. Never two services' at once: GIPHY and
-    /// KLIPY both forbid it. All shows KLIPY's (GIFs only while they are the GIFs From choice), never GIPHY's, whose
-    /// rules keep its GIFs out of a grid with anything else.
+    /// The feeds the source shows, of the services that are on and have a key. None in All: KLIPY's terms forbid
+    /// combining its results with other sources' without its written consent, and GIPHY's keep its GIFs out of a grid
+    /// with anything else.
     var shownFeeds: [WebFeed] {
-        switch source {
-        case .all:
-            guard hasKlipy else { return [] }
-            return gifService == .klipy ? [.klipyGIFs, .klipyMemes] : [.klipyMemes]
-        case .classicMemes:
-            return hasKlipy ? [.klipyMemes] : []
-        default:
-            guard let feed = WebFeed(source), isAvailable(feed) else { return [] }
-            return [feed]
-        }
+        guard let feed = WebFeed(source), isAvailable(feed) else { return [] }
+        return [feed]
     }
 
     /// Whether `feed`'s service is on and has a key.
@@ -3276,13 +3261,9 @@ private struct DescribedPhrase {
 
     // MARK: - Tiles
 
-    /// KLIPY's section in All shows this many rows; the GIFs and Memes sources show everything found.
-    private static let klipyRowsInAll = 4
-
-    /// What the grid shows, in order. All: a row of yours and the classic memes (on open your recent picks and the
-    /// popular ones taking turns, `TurnMix`; for a search your best matches, `ForYouMix`), then KLIPY's GIFs and memes in
-    /// a section of their own, then the rest of yours and of the classic memes. Memes: a row of classic memes, KLIPY's
-    /// memes in their own section, the rest of the classic memes. The other sources show their own.
+    /// What the grid shows, in order. All: yours and the classic memes (on open your recent picks and the popular ones
+    /// taking turns, `TurnMix`; for a search a first row of your best matches, `ForYouMix`, then the rest of each). The
+    /// other sources show their own.
     private func makeLayout() -> PickerLayout {
         let columns = gridColumns
         var ownPicks = results.map { Pick.meme($0.item) }
@@ -3300,13 +3281,9 @@ private struct DescribedPhrase {
         var message: String?
         switch source {
         case .all:
-            var first: [Pick]
-            var rest: [Pick]
             if resultSource == .recent {
-                let mix = TurnMix.picks([ownPicks.count, templatePicks.count])
+                picks = TurnMix.picks([ownPicks.count, templatePicks.count])
                     .map { $0.list == 0 ? ownPicks[$0.index] : templatePicks[$0.index] }
-                first = Array(mix.prefix(columns))
-                rest = Array(mix.dropFirst(columns))
             } else {
                 let kinds = ownPicks.compactMap { pick -> TileKind? in
                     if case let .meme(item) = pick { return TileKind(item) }
@@ -3314,7 +3291,7 @@ private struct DescribedPhrase {
                 }
                 var usedOwn = Set<Int>()
                 var usedTemplates = Set<Int>()
-                first = ForYouMix.row(own: kinds, templates: templatePicks.count, slots: columns).map { pick in
+                picks = ForYouMix.row(own: kinds, templates: templatePicks.count, slots: columns).map { pick in
                     switch pick {
                     case let .own(index):
                         usedOwn.insert(index)
@@ -3324,15 +3301,11 @@ private struct DescribedPhrase {
                         return templatePicks[index]
                     }
                 }
-                rest = ownPicks.indices.filter { !usedOwn.contains($0) }.map { ownPicks[$0] }
-                    + templatePicks.indices.filter { !usedTemplates.contains($0) }.map { templatePicks[$0] }
+                picks += ownPicks.indices.filter { !usedOwn.contains($0) }.map { ownPicks[$0] }
+                picks += templatePicks.indices.filter { !usedTemplates.contains($0) }.map { templatePicks[$0] }
             }
-            if let newPick {
-                first.insert(newPick, at: 0)
-                if first.count > columns { rest.insert(first.removeLast(), at: 0) }
-            }
-            return klipyLayout(first: first, rest: rest, isLoading: templatesLoading, columns: columns,
-                               limit: columns * AppModel.klipyRowsInAll, message: ownEmptyMessage)
+            loading = templatesLoading
+            message = ownEmptyMessage
         case .favorites:
             picks = ownPicks
             message = savedEmptyMessage
@@ -3346,7 +3319,7 @@ private struct DescribedPhrase {
         case .emoji:
             picks = ownPicks
             message = emojiEmptyMessage
-        case .giphyGIFs, .giphyStickers, .klipyGIFs, .klipyStickers:
+        case .giphyGIFs, .giphyStickers, .klipyGIFs, .klipyStickers, .klipyMemes:
             guard let feed = WebFeed(source) else { break }
             let state = isAvailable(feed) ? feedState(feed) : nil
             picks = (state?.results ?? []).map { Pick.feed($0, feed) }
@@ -3355,56 +3328,28 @@ private struct DescribedPhrase {
             if !store.settings.webDiscoverEnabled {
                 message = AppModel.webOffMessage
             } else if !isAvailable(feed) {
-                message = "Set a \(name) API key in the menu for \(name)’s GIFs and stickers."
+                message = "Set a \(name) API key in the menu to search \(name)."
             } else if state?.isUnavailable == true {
                 message = "\(name) isn’t answering right now."
             } else {
                 message = "Nothing on \(name) for this one."
             }
         case .classicMemes:
+            picks = templatePicks
+            loading = templatesLoading
             if !showsTemplateRow {
                 message = AppModel.webOffMessage
             } else if templatesUnavailable {
                 message = "Memes aren’t loading right now."
             } else if let query = templateQuery, query != .trending {
-                message = "No memes for “\(query.label)”."
+                message = "No classic memes for “\(query.label)”."
             } else {
-                message = "No memes."
+                message = "No classic memes."
             }
-            return klipyLayout(first: Array(templatePicks.prefix(columns)), rest: Array(templatePicks.dropFirst(columns)),
-                               isLoading: templatesLoading, columns: columns, limit: nil, message: message)
         }
         if let newPick { picks.insert(newPick, at: 0) }
         return PickerLayout(picks: picks, columns: columns, isLoading: loading, message: message,
                             title: sectionTitle)
-    }
-
-    /// `first` under the grid's title, KLIPY's results under their own ("From KLIPY", with its credit), then `rest`:
-    /// KLIPY's terms don't let its results be combined with others', so they are never in one run. One plain run when
-    /// the source shows nothing of KLIPY's, or KLIPY has nothing. While KLIPY's load, `rest` waits: the placeholders
-    /// are KLIPY's. `limit`: the most KLIPY results shown.
-    private func klipyLayout(first: [Pick], rest: [Pick], isLoading: Bool, columns: Int, limit: Int?,
-                             message: String?) -> PickerLayout {
-        let shown = shownFeeds
-        let states = shown.map { feedState($0) }
-        let found = states.map { $0?.results ?? [] }
-        let klipyLoading = states.contains { $0?.isLoading ?? false }
-        var klipyPicks: [Pick] = []
-        // Waits for both feeds, so the tiles don't change places as the second comes in.
-        if !klipyLoading {
-            klipyPicks = TurnMix.picks(found.map(\.count)).map { Pick.feed(found[$0.list][$0.index], shown[$0.list]) }
-            if let limit { klipyPicks = Array(klipyPicks.prefix(limit)) }
-        }
-        guard klipyLoading || !klipyPicks.isEmpty else {
-            return PickerLayout(picks: first + rest, columns: columns, isLoading: isLoading, message: message,
-                                title: sectionTitle)
-        }
-        var sections = [SectionPicks(picks: first),
-                        SectionPicks(title: "From KLIPY", service: .klipy, picks: klipyPicks, isLoading: klipyLoading)]
-        if !klipyLoading {
-            sections.append(SectionPicks(title: source == .classicMemes ? "More classic memes" : "More", picks: rest))
-        }
-        return PickerLayout(sectioned: sections, columns: columns, message: message, title: sectionTitle)
     }
 
     private static let webOffMessage = "Turn on Web Discover in the menu for GIFs, stickers and memes from the web."
@@ -3419,7 +3364,7 @@ private struct DescribedPhrase {
             case .onMyMac, .myStickers: return recentTitle
             case .emoji: return "Your emoji"
             case .favorites: return "Favorites"
-            case .giphyGIFs, .giphyStickers, .klipyGIFs, .klipyStickers: return "Trending"
+            case .giphyGIFs, .giphyStickers, .klipyGIFs, .klipyStickers, .klipyMemes: return "Trending"
             case .classicMemes: return "Popular"
             }
         case .expression:
@@ -3467,7 +3412,7 @@ private struct DescribedPhrase {
         if mode == .text { return MascotFace(.confused) }
         let isDown: Bool
         switch source {
-        case .giphyGIFs, .giphyStickers, .klipyGIFs, .klipyStickers:
+        case .giphyGIFs, .giphyStickers, .klipyGIFs, .klipyStickers, .klipyMemes:
             isDown = shownFeeds.contains { feedState($0)?.isUnavailable == true }
         case .classicMemes: isDown = templatesUnavailable
         default: isDown = false
