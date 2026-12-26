@@ -120,7 +120,9 @@ struct KlipyProvider: GIFProvider {
         case .memes:
             stillFormats = ["webp", "png", "jpg"]
             stillSizes = [md, hd, sm]
-            full = KlipyProvider.first(in: [hd, md, sm], formats: ["png", "jpg", "webp"])
+            // A PNG of any size before another format.
+            full = KlipyProvider.first(in: [hd, md, sm], formats: ["png"])
+                ?? KlipyProvider.first(in: [hd, md, sm], formats: ["jpg", "webp"])
             preview = nil
         }
         let still = KlipyProvider.first(in: stillSizes, formats: stillFormats)

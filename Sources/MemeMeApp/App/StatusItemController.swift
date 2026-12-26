@@ -349,9 +349,9 @@ import SwiftUI
         // The switch for everything web (GIFs, stickers and memes), with or without a key: without one only the classic
         // memes show, and the title says so. When the service refuses searches, the title says why.
         let service = model.gifService
-        let discover = service == .klipy ? model.klipy : model.web
-        var webTitle = "Web Discover (\(discover.service.name))"
-        switch discover.hasAPIKey ? discover.status : .noKey {
+        let webService: WebService = service == .klipy ? .klipy : .giphy
+        var webTitle = "Web Discover (\(webService.name))"
+        switch model.webStatus(of: webService) {
         case .noKey: webTitle += ": No API Key"
         case .keyRejected: webTitle += ": Key Not Accepted"
         case .limitReached: webTitle += ": Hourly Limit Reached"
@@ -360,8 +360,8 @@ import SwiftUI
         let webDiscover = makeItem(webTitle, action: #selector(toggleWebDiscover(_:)))
         webDiscover.state = settings.webDiscoverEnabled ? .on : .off
         menu.addItem(webDiscover)
-        menu.addItem(makeItem(keyTitle(for: model.klipy), action: #selector(setKlipyAPIKey(_:))))
-        menu.addItem(makeItem(keyTitle(for: model.web), action: #selector(setGiphyAPIKey(_:))))
+        menu.addItem(makeItem(keyTitle(for: .klipy), action: #selector(setKlipyAPIKey(_:))))
+        menu.addItem(makeItem(keyTitle(for: .giphy), action: #selector(setGiphyAPIKey(_:))))
         // The panel's GIFs and Stickers sources come from one service; a choice only once both have a key.
         if model.web.hasAPIKey && model.klipy.hasAPIKey {
             let servicesMenu = NSMenu(title: "GIFs From")
@@ -510,10 +510,9 @@ import SwiftUI
     }
 
     /// "Set KLIPY API Key…", and why the service refuses the one it has.
-    private func keyTitle(for discover: WebDiscover) -> String {
-        let title = "Set \(discover.service.name) API Key…"
-        guard discover.hasAPIKey else { return title }
-        switch discover.status {
+    private func keyTitle(for service: WebService) -> String {
+        let title = "Set \(service.name) API Key…"
+        switch model.webStatus(of: service) {
         case .keyRejected: return title + " (Not Accepted)"
         case .limitReached: return title + " (Hourly Limit Reached)"
         case .off, .noKey, .ready: return title

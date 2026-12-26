@@ -42,7 +42,7 @@ enum Clipboard {
         let isGIF = isGIFData(data)
         var pngData: Data?
         if !isGIF {
-            pngData = isPNGData(data) ? data : convertToPNG(data)
+            pngData = Clipboard.pngData(from: data)
         }
 
         var fileName = neutralFileName(for: item)
@@ -258,6 +258,11 @@ enum Clipboard {
 
     private static func isPNGData(_ data: Data) -> Bool {
         data.count >= 8 && data.prefix(8).elementsEqual([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+    }
+
+    /// `data` itself when it is a PNG, else converted to one.
+    static func pngData(from data: Data) -> Data? {
+        isPNGData(data) ? data : convertToPNG(data)
     }
 
     /// First frame with its orientation applied, encoded as PNG.

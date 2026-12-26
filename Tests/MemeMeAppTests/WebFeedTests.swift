@@ -8,6 +8,8 @@ import XCTest
 final class WebServicesStub: URLProtocol {
     private static let lock = NSLock()
     private static var searched: [String] = []
+    /// Refuses searches for KLIPY's memes (429).
+    private static var refusesMemes = false
 
     static var configuration: URLSessionConfiguration {
         let configuration = URLSessionConfiguration.ephemeral
@@ -15,10 +17,23 @@ final class WebServicesStub: URLProtocol {
         return configuration
     }
 
+    static func refuseMemes() {
+        lock.lock()
+        defer { lock.unlock() }
+        refusesMemes = true
+    }
+
+    private static func status(for url: URL) -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return refusesMemes && url.host == "api.klipy.com" && url.pathComponents.contains("static-memes") ? 429 : 200
+    }
+
     static func reset() {
         lock.lock()
         defer { lock.unlock() }
         searched = []
+        refusesMemes = false
     }
 
     /// The searches made: "api.klipy.com gifs", "api.giphy.com gifs".
@@ -34,7 +49,7 @@ final class WebServicesStub: URLProtocol {
 
     override func startLoading() {
         guard let url = request.url, let body = WebServicesStub.reply(to: url),
-              let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil) else {
+              let response = HTTPURLResponse(url: url, statusCode: WebServicesStub.status(for: url), httpVersion: "HTTP/1.1", headerFields: nil) else {
             client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
             return
         }
@@ -139,7 +154,10 @@ final class WebFeedTests: XCTestCase {
         XCTAssertEqual(WebServicesStub.searches, ["api.klipy.com gifs", "api.klipy.com stickers", "api.klipy.com static-memes"],
                        "one search for each view, none for All")
 
+        XCTAssertEqual(Array(model.feeds.keys), [.klipyMemes], "a view's results go when it is left")
+
         model.selectSource(.classicMemes)
+        XCTAssertTrue(model.feeds.isEmpty)
         XCTAssertFalse(model.layout.picks.contains { $0.isFromKlipy })
     }
 
@@ -162,6 +180,18 @@ final class WebFeedTests: XCTestCase {
         XCTAssertEqual(model.layout.picks.count, 8)
         XCTAssertTrue(model.layout.picks.allSatisfy(\.isFromGiphy))
         XCTAssertEqual(WebServicesStub.searches, ["api.giphy.com gifs"])
+    }
+
+    @MainActor
+    func testAServicesStatusCoversEachKindItSearches() async throws {
+        let sandbox = try TestSandbox()
+        defer { sandbox.remove() }
+        let model = try WebFeedTests.makeModel(in: sandbox)
+        WebServicesStub.refuseMemes()
+        XCTAssertEqual(model.webStatus(of: .klipy), .ready)
+        _ = await model.klipyMemes.gifs(for: .trending)
+        XCTAssertEqual(model.webStatus(of: .klipy), .limitReached, "the memes' limit shows in the menu too")
+        XCTAssertEqual(model.webStatus(of: .giphy), .ready)
     }
 
     @MainActor

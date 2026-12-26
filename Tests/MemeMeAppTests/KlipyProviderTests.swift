@@ -92,9 +92,8 @@ final class KlipyProviderTests: XCTestCase {
     func testAMemeIsAStillPicture() async throws {
         GiphyStubURLProtocol.respond(status: 200, json: #"""
         {"result": true, "data": {"data": [{"id": 7, "title": "", "type": "static-meme", "file": {
-          "hd": {"png": {"url": "https://static.klipy.com/7/hd.png", "width": 800, "height": 600},
-                 "webp": {"url": "https://static.klipy.com/7/hd.webp", "width": 800, "height": 600}},
-          "md": {"png": {"url": "https://static.klipy.com/7/md.png"}, "webp": {"url": "https://static.klipy.com/7/md.webp"}},
+          "hd": {"webp": {"url": "https://static.klipy.com/7/hd.webp", "width": 800, "height": 600}},
+          "md": {"png": {"url": "https://static.klipy.com/7/md.png", "width": 640, "height": 480}, "webp": {"url": "https://static.klipy.com/7/md.webp"}},
           "sm": {"webp": {"url": "https://static.klipy.com/7/sm.webp"}}}}]}}
         """#)
         let session = makeSession()
@@ -105,9 +104,9 @@ final class KlipyProviderTests: XCTestCase {
         let meme = try XCTUnwrap(memes.first)
         XCTAssertEqual(meme.title, "Meme")
         XCTAssertEqual(meme.stillURL, URL(string: "https://static.klipy.com/7/md.webp"))
-        XCTAssertEqual(meme.fullURL, URL(string: "https://static.klipy.com/7/hd.png"), "a PNG is copied")
+        XCTAssertEqual(meme.fullURL, URL(string: "https://static.klipy.com/7/md.png"), "a PNG is copied, though the WebP is larger")
         XCTAssertNil(meme.previewURL)
-        XCTAssertEqual(meme.width, 800)
+        XCTAssertEqual(meme.width, 640)
     }
 
     func testMemesAreSearchedByTheFeelingAlone() {

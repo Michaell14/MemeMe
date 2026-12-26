@@ -131,14 +131,20 @@ private func analyzeQueryImage(at url: URL) -> ImageQueryValues? {
 
 /// Copies a file into a fresh temporary folder under a neutral name, for dragging into other apps. It sits with
 /// the clipboard's copies, so it is deleted within the hour like them.
-private func makeDragCopy(of url: URL, named fileName: String) -> URL? {
+/// `asPNG`: whatever picture it is, the copy is a PNG, as on the clipboard.
+private func makeDragCopy(of url: URL, named fileName: String, asPNG: Bool = false) -> URL? {
     let fileManager = FileManager.default
     let directory = Clipboard.clipboardDirectory()
         .appendingPathComponent(UUID().uuidString, isDirectory: true)
     do {
         try fileManager.createDirectory(at: directory, withIntermediateDirectories: true, attributes: nil)
         let destination = directory.appendingPathComponent(fileName, isDirectory: false)
-        try fileManager.copyItem(at: url, to: destination)
+        if asPNG {
+            guard let png = Clipboard.pngData(from: try Data(contentsOf: url)) else { return nil }
+            try png.write(to: destination, options: .atomic)
+        } else {
+            try fileManager.copyItem(at: url, to: destination)
+        }
         return destination
     } catch {
         return nil
@@ -949,6 +955,7 @@ private struct DescribedPhrase {
         guard source != newSource else { return }
         if source == .emoji { discardEmojiCandidates() }
         source = newSource
+        dropHiddenFeeds()
         if groupFilter != .all { groupFilter = .all }
         userInteracted = false
         refreshCurrentResults()
@@ -3135,6 +3142,25 @@ private struct DescribedPhrase {
         }
     }
 
+    /// Forgets what feeds the source doesn't show found: results aren't kept past their view (the services' terms).
+    private func dropHiddenFeeds() {
+        let shown = shownFeeds
+        for feed in Array(feeds.keys) where !shown.contains(feed) {
+            feedTasks[feed]?.cancel()
+            feedTasks[feed] = nil
+            feeds[feed] = nil
+        }
+    }
+
+    /// Why `service` answers nothing, from any of its searches (each kind keeps its own limit): a rejected key first,
+    /// then a limit reached.
+    func webStatus(of service: WebService) -> WebDiscover.Status {
+        let all = service == .klipy ? [klipy, klipyStickers, klipyMemes] : [web, webStickers]
+        guard all[0].hasAPIKey else { return .noKey }
+        let statuses = all.map(\.status)
+        return [.keyRejected, .limitReached].first { statuses.contains($0) } ?? statuses[0]
+    }
+
     private func cancelFeedTasks() {
         feedTasks.values.forEach { $0.cancel() }
         feedTasks = [:]
@@ -3896,16 +3922,16 @@ private struct DescribedPhrase {
     private func webDragProvider(for gif: WebGIF, from web: WebDiscover) -> NSItemProvider {
         let provider = NSItemProvider()
         let isMeme = web.kind == .memes
-        let type: UTType = isMeme ? (UTType(filenameExtension: gif.fullURL.pathExtension) ?? .png) : .gif
+        let type: UTType = isMeme ? .png : .gif
         let name = isMeme ? "meme" : "reaction"
-        let fileName = name + "." + (type.preferredFilenameExtension ?? "png")
+        let fileName = name + (isMeme ? ".png" : ".gif")
         provider.suggestedName = name
         // The load handler runs on a background queue when the receiving app asks for the file, so it is
         // explicitly @Sendable (not main-actor isolated) and hops to the main actor for the download.
         provider.registerFileRepresentation(forTypeIdentifier: type.identifier, fileOptions: [], visibility: .all) { @Sendable completion in
             Task { @MainActor in
                 let prepared = await web.prepareForCopy(gif)
-                let shared = prepared.flatMap { makeDragCopy(of: $0, named: fileName) }
+                let shared = prepared.flatMap { makeDragCopy(of: $0, named: fileName, asPNG: isMeme) }
                 completion(shared, false, nil)
             }
             return nil
